@@ -2,6 +2,14 @@
 
 Proyecto de asistencia adaptativa durante el uso de servicios digitales reales: turnos médicos, trámites y otros sitios compatibles. NAVEGA-Lab es un laboratorio de evaluación; no sustituye el objetivo de asistencia externa.
 
+## Incremento 0.1.2 — panel compacto y cambio de lado
+
+El panel reduce textos repetidos y coloca las instrucciones completas en **Cómo usar y privacidad**. La cabecera mantiene **Mover a izquierda/derecha** y **Minimizar**. El área de contenido tiene desplazamiento independiente y el cierre queda fuera de esa área. Los controles conservan un mínimo de 44 píxeles de altura.
+
+El cambio de lado conserva la selección; minimizar cancela la búsqueda de un control, conservando las adaptaciones hasta restaurarlas. Se comprobaron estos estados mediante las pruebas de lógica. La inspección visual de esta versión en Edge queda pendiente de la prueba con el usuario.
+
+Para actualizar: cerrar y restaurar, pulsar **Volver a cargar** en la tarjeta de la extensión, comprobar **0.1.2**, recargar la página y activar la ayuda de nuevo.
+
 ## Incremento 0.1.1 — selección más clara
 
 El modo de selección muestra un aviso destacado que pide elegir un control fuera del panel. Un borde punteado anticipa el control al pasar el cursor o enfocarlo con el teclado. Escape, Cancelar, Minimizar y Cerrar limpian la indicación. No se añadieron permisos, transmisión de datos ni decisiones automáticas.
@@ -10,7 +18,7 @@ Para actualizar una instalación local: cerrar y restaurar la ayuda en la págin
 
 Pruebas de lógica: `node tests/test_extension.cjs`. Cubren instrucciones, preselección, exclusión del panel y controles deshabilitados, Escape, restauración y eliminación de listeners. Usan un doble de DOM; no sustituyen una prueba visual en Edge.
 
-La versión 0.1.0 fue probada manualmente por el usuario en Edge sobre el enlace Inicio de Hospital Virtual Jujuy: informó selección, ampliación y restauración correctas. Es evidencia limitada a ese control, no validación general de sitios. La comprobación visual de 0.1.1 está pendiente.
+La versión 0.1.0 fue probada manualmente por el usuario en Edge sobre el enlace Inicio de Hospital Virtual Jujuy: informó selección, ampliación y restauración correctas. En 0.1.1, una captura del usuario mostró el aviso destacado y el borde punteado en Servicios. Es evidencia limitada a esos controles, no validación general de sitios.
 
 ## Componentes
 

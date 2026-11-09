@@ -11,7 +11,7 @@ class Element {
   getClientRects(){return this.isConnected?[{}]:[];} getBoundingClientRect(){return {left:100,top:80,width:120,height:30};}
   addEventListener(type,fn,options={}){(this.events[type]??=[]).push({fn,signal:options.signal});}
   emit(type,event={}){for(const l of this.events[type]||[])if(!l.signal?.aborted)l.fn(event);}
-  attachShadow(){this.shadow=Object.fromEntries(['body','fold','pick','grow','restore','status','close'].map(id=>[id,new Element()]));this.shadow.fold.setAttribute('aria-expanded','true');return {getElementById:id=>this.shadow[id],querySelector:()=>new Element()};}
+  attachShadow(){this.shadow=Object.fromEntries(['body','footer','move','fold','pick','grow','restore','status','close'].map(id=>[id,new Element()]));this.shadow.fold.setAttribute('aria-expanded','true');return {getElementById:id=>this.shadow[id],querySelector:()=>new Element()};}
 }
 const document=new Element();document.head=new Element();document.body=new Element();document.activeElement=new Element();document.createElement=tag=>new Element(tag);
 const window=new Element();const context=vm.createContext({document,window,Element,AbortController,crypto:require('node:crypto').webcrypto,getComputedStyle:()=>({fontSize:'14',display:'inline'})});
@@ -31,6 +31,12 @@ ui.restore.emit('click');assert.deepEqual(target.attrs,{});
 ui.pick.emit('click');target.disabled=true;document.emit('pointerover',event(target));assert.equal(preview.hidden,true);target.disabled=false;
 document.emit('pointerover',event(target));document.emit('scroll');assert.equal(preview.hidden,true);
 ui.fold.emit('click');assert.equal(banner.hidden,true);assert.equal(ui.pick.getAttribute('aria-pressed'),'false');
+assert.equal(ui.body.hidden,true);assert.equal(ui.footer.hidden,true);
+ui.move.emit('click');assert.equal(host.style.left,'12px');assert.equal(host.style.right,'auto');
+ui.move.emit('click');assert.equal(host.style.left,'auto');assert.equal(host.style.right,'12px');
+ui.fold.emit('click');assert.equal(ui.body.hidden,false);assert.equal(ui.footer.hidden,false);
+ui.pick.emit('click');ui.move.emit('click');assert.equal(ui.pick.getAttribute('aria-pressed'),'true');
+ui.fold.emit('click');context.__navegaAssistV01.open();assert.equal(ui.body.hidden,false);assert.equal(ui.footer.hidden,false);
 ui.close.emit('click');assert.equal(host.isConnected,false);assert.equal(preview.isConnected,false);assert.equal(document.head.children[0].isConnected,false);
 document.emit('pointerover',event(target));assert.equal(preview.hidden,true);
 assert.equal(context.__navegaAssistV01,undefined);
