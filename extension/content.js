@@ -14,6 +14,18 @@
   const get = id => root.getElementById(id);
   const sheet = document.createElement('style');
   document.head.append(sheet); document.body.append(host);
+  const instruction = document.createElement('p');
+  instruction.setAttribute('role', 'status');
+  instruction.style.cssText = 'padding:12px;background:#fff2cf;border:2px solid #925000;border-radius:8px;font-weight:650;color:#573000;';
+  instruction.textContent = 'Ahora hacé clic FUERA de este panel, sobre un botón, enlace, campo o lista. El borde punteado indica qué podés elegir. Escape cancela.';
+  instruction.hidden = true;
+  get('body').prepend(instruction);
+  const preview = document.createElement('div');
+  preview.setAttribute('aria-hidden', 'true');
+  preview.style.cssText = 'all:initial!important;position:fixed!important;pointer-events:none!important;z-index:2147483646!important;border:3px dashed #ad5100!important;border-radius:5px!important;box-sizing:border-box!important;';
+  preview.hidden = true;
+  preview.style.setProperty('display', 'none', 'important');
+  document.body.append(preview);
   let picking = false, selected = null, selectedAttribute = null;
   const changed = new Map();
   const abort = new AbortController();
@@ -32,17 +44,38 @@
     changed.forEach((value, el) => {if(value.previous === null)el.removeAttribute(attribute);else el.setAttribute(attribute,value.previous);});
     changed.clear(); paint(); status('Se restauraron los controles.');
   }
-  function cancelPick() { picking = false; get('pick').textContent = 'Elegir un control de la página'; }
+  function candidate(event) {
+    if (!picking || event.composedPath().includes(host)) return null;
+    const target = event.target instanceof Element ? event.target.closest(selector) : null;
+    return target && !target.matches(':disabled,[aria-disabled="true"]') && target.getClientRects().length ? target : null;
+  }
+  function clearPreview() { preview.hidden = true; preview.style.setProperty('display', 'none', 'important'); }
+  function previewControl(event) {
+    const target = candidate(event);
+    if (!target) { clearPreview(); return; }
+    const rect = target.getBoundingClientRect();
+    for (const [property, value] of Object.entries({left:rect.left-4,top:rect.top-4,width:rect.width+8,height:rect.height+8})) preview.style.setProperty(property, value+'px', 'important');
+    preview.hidden = false;
+    preview.style.setProperty('display', 'block', 'important');
+  }
+  function cancelPick() { picking = false; instruction.hidden = true; clearPreview(); get('pick').textContent = 'Elegir un control de la página'; get('pick').setAttribute('aria-pressed', 'false'); }
+  get('pick').setAttribute('aria-pressed', 'false');
+  document.addEventListener('pointerover', previewControl, {capture:true, signal:abort.signal});
+  document.addEventListener('focusin', previewControl, {capture:true, signal:abort.signal});
+  document.addEventListener('pointerout', clearPreview, {capture:true, signal:abort.signal});
+  document.addEventListener('focusout', clearPreview, {capture:true, signal:abort.signal});
+  document.addEventListener('scroll', clearPreview, {capture:true, signal:abort.signal});
+  window.addEventListener('resize', clearPreview, {signal:abort.signal});
   get('pick').addEventListener('click', () => {
     if (picking) { cancelPick(); status('Selección cancelada.'); return; }
-    picking = true; get('pick').textContent = 'Cancelar selección';
-    status('Tocá un control de la página. Para usar teclado, llegá al control con Tab y presioná Enter. Escape cancela.');
+    picking = true; instruction.hidden = false; get('pick').textContent = 'Cancelar selección'; get('pick').setAttribute('aria-pressed', 'true');
+    status('Esperando tu selección fuera del panel. Con teclado: Tab hasta el control y Enter para elegirlo. En pantalla táctil, tocá el control directamente.');
   });
   function capture(event) {
     if (!picking || event.composedPath().includes(host)) return;
     if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
-    const target = event.target instanceof Element ? event.target.closest(selector) : null;
-    if (!target || target.matches(':disabled,[aria-disabled="true"]') || target.getClientRects().length === 0) return;
+    const target = candidate(event);
+    if (!target) { clearPreview(); status('Ese elemento no es un control disponible. Probá sobre un botón, enlace, campo o lista fuera del panel.'); return; }
     event.preventDefault(); event.stopImmediatePropagation();
     unselect(); selected = target; selectedAttribute = target.getAttribute(attribute+'-selected'); target.setAttribute(attribute+'-selected',''); cancelPick();
     get('grow').disabled = false; paint(); status('Control seleccionado. Podés agrandarlo o elegir otro. La acción original no se ejecutó.'); get('grow').focus();
@@ -62,7 +95,7 @@
   });
   get('restore').addEventListener('click', () => {cancelPick();restore();});
   get('fold').addEventListener('click', () => {const open=get('fold').getAttribute('aria-expanded')==='true';get('body').hidden=open;get('fold').setAttribute('aria-expanded',String(!open));get('fold').textContent=open?'Mostrar panel':'Minimizar panel';cancelPick();});
-  get('close').addEventListener('click', () => {restore();abort.abort();host.remove();sheet.remove();delete globalThis[key];if(originalFocus?.isConnected)originalFocus.focus();});
+  get('close').addEventListener('click', () => {cancelPick();restore();abort.abort();preview.remove();host.remove();sheet.remove();delete globalThis[key];if(originalFocus?.isConnected)originalFocus.focus();});
   globalThis[key] = {open(){get('body').hidden=false;get('fold').setAttribute('aria-expanded','true');get('fold').textContent='Minimizar panel';root.querySelector('h2').focus();}};
   globalThis[key].open();
 })();

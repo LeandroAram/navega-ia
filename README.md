@@ -2,9 +2,19 @@
 
 Proyecto de asistencia adaptativa durante el uso de servicios digitales reales: turnos médicos, trámites y otros sitios compatibles. NAVEGA-Lab es un laboratorio de evaluación; no sustituye el objetivo de asistencia externa.
 
+## Incremento 0.1.1 — selección más clara
+
+El modo de selección muestra un aviso destacado que pide elegir un control fuera del panel. Un borde punteado anticipa el control al pasar el cursor o enfocarlo con el teclado. Escape, Cancelar, Minimizar y Cerrar limpian la indicación. No se añadieron permisos, transmisión de datos ni decisiones automáticas.
+
+Para actualizar una instalación local: cerrar y restaurar la ayuda en la página, pulsar **Volver a cargar** en la tarjeta de la extensión, recargar la página de prueba y activar NAVEGA-IA de nuevo. La tarjeta debe mostrar 0.1.1.
+
+Pruebas de lógica: `node tests/test_extension.cjs`. Cubren instrucciones, preselección, exclusión del panel y controles deshabilitados, Escape, restauración y eliminación de listeners. Usan un doble de DOM; no sustituyen una prueba visual en Edge.
+
+La versión 0.1.0 fue probada manualmente por el usuario en Edge sobre el enlace Inicio de Hospital Virtual Jujuy: informó selección, ampliación y restauración correctas. Es evidencia limitada a ese control, no validación general de sitios. La comprobación visual de 0.1.1 está pendiente.
+
 ## Componentes
 
-- `extension/`: primera prueba de extensión para Chrome/Edge. JavaScript, HTML y CSS permiten actuar sobre controles de la página. Activación manual en la pestaña actual mediante `activeTab`, sin acceso permanente a todos los sitios. Permite seleccionar un control, agrandarlo y restaurarlo. Todavía no validada como extensión instalada en sitios reales.
+- `extension/`: primera prueba de extensión para Chrome/Edge. JavaScript, HTML y CSS permiten actuar sobre controles de la página. Activación manual en la pestaña actual mediante `activeTab`, sin acceso permanente a todos los sitios. Permite seleccionar un control, agrandarlo y restaurarlo. Prueba manual limitada según el registro anterior; compatibilidad general pendiente.
 - `lab/`: laboratorio web, hasta selección de servicio, día y horario ficticios. Guarda eventos solo en memoria; aún no exporta el formato de Python.
 - `python/`: validador inicial de registros numéricos para preparar datos. Python será el componente de preparación, entrenamiento y evaluación. No hay un modelo entrenado ni inferencia conectada todavía.
 - `tests/`: pruebas del contrato de datos y sus restricciones.
