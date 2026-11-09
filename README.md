@@ -2,7 +2,28 @@
 
 Proyecto de asistencia adaptativa durante el uso de servicios digitales reales: turnos médicos, trámites y otros sitios compatibles. NAVEGA-Lab es un laboratorio de evaluación; no sustituye el objetivo de asistencia externa.
 
-La [tabla de correspondencia con el TEFI](docs/CORRESPONDENCIA_TEFI.md) relaciona el anteproyecto con los cambios acordados, la evidencia actual y los pendientes. Incluye el próximo incremento propuesto de observación voluntaria; esa función todavía no está implementada.
+La [tabla de correspondencia con el TEFI](docs/CORRESPONDENCIA_TEFI.md) relaciona el anteproyecto con los cambios acordados, la evidencia actual y los pendientes. Incluye la observación voluntaria implementada y los pendientes de investigación.
+
+## Incremento 0.2.1 — medición voluntaria y continuidad entre secciones
+
+Al aceptar **Medir una sesión de prueba**, se registran tiempo activo, intervalos sin interacción y cantidades de clics, ediciones y grupos de desplazamientos. Se suspenden los tiempos al usar el panel, elegir un control, ocultar la pestaña o quitarle el foco. Una espera no se interpreta como dificultad. Se puede pausar, borrar y descargar un resumen JSON, validable con `python python/validate_observation.py <archivo.json>`.
+
+Se corrigió el reinicio que el usuario detectó al navegar: una sesión iniciada continúa en la misma pestaña y el mismo origen (protocolo, dominio y puerto). El panel vuelve a abrirse al terminar de cargar la sección; conserva contadores, tiempos acumulados y pausa manual. El intervalo actual comienza de nuevo; la carga no se contabiliza. Las adaptaciones manuales de controles pertenecen a cada documento y no se trasladan a otros botones.
+
+La extensión usa `storage.session`, en memoria temporal del navegador, y el permiso `storage`. Conserva únicamente el resumen numérico, el origen sin rutas ni búsquedas y los identificadores técnicos de pestaña/documento. No usa almacenamiento del sitio, sincronización ni servidores. Cerrar la ayuda, borrar la medición, cerrar la pestaña o salir a otro origen elimina la sesión. Reiniciar el navegador o recargar/desactivar la extensión también borra esa memoria. Una pestaña nueva no hereda la sesión. Los sitios que abren WhatsApp u otra aplicación quedan fuera.
+
+Se guarda un punto de recuperación cada segundo y al interactuar, pausar o abandonar la página. Un cierre abrupto puede perder datos posteriores al último guardado completado; no es un registro infalible. No se conserva un historial de páginas. La exportación no incluye el origen web y no es un dataset etiquetado para entrenar.
+
+**Actualizar y comprobar en Edge:**
+
+1. En `edge://extensions`, pulsar **Volver a cargar** y comprobar versión **0.2.1**.
+2. Recargar la página del servicio y activar NAVEGA-IA. Aceptar e iniciar una nueva medición.
+3. Hacer clic fuera del panel, esperar unos segundos y navegar con un enlace normal a otra sección del mismo sitio. No activar **Elegir un control** para esta prueba de navegación.
+4. Comprobar que el panel reaparece y que el tiempo acumulado y los contadores continúan. La selección manual de un control es una acción diferente.
+5. Repetir con la medición pausada; debe seguir pausada. Comprobar recarga y Atrás/Adelante.
+6. Detener y borrar; recargar y comprobar que no se inicia ninguna medición. No enviar trámites durante esta comprobación.
+
+Validación automatizada: pruebas de ayudas manuales, observación, interfaz y continuidad con dobles del navegador; 10 pruebas Python. Se comprueban consentimiento, exclusión del contenido de campos, restauración, pausa, reinicio del trabajador de la extensión, rechazo de mensajes de documentos anteriores, límite entre sitios y borrado. Pendiente: verificar esta corrección instalada en Edge. No se presenta como prueba de compatibilidad general o de eficacia.
 
 ## Incremento 0.1.2 — panel compacto y cambio de lado
 
@@ -50,7 +71,7 @@ El ejemplo es sintético y no demuestra eficacia. El validador rechaza campos ad
 
 En esta prueba no completar datos personales ni enviar formularios. El modo de selección intercepta el clic normal, pero no garantiza bloquear acciones de sitios que reaccionen antes a eventos de puntero. No usarlo todavía sobre pagos, envío de solicitudes o botones de confirmación real.
 
-La extensión no oculta controles, no realiza reservas, no guarda registros, no lee valores de campos y no transmite contenido. Cambiar de página exige reactivarla. Marcos incrustados, controles dentro de Shadow DOM y aplicaciones nativas quedan fuera de esta primera implementación. Un diseño con tamaños rígidos puede necesitar ajustes específicos.
+La extensión no oculta controles, no realiza reservas, no lee valores de campos y no transmite contenido. La medición consentida conserva un resumen temporal y permite continuar entre secciones del mismo origen; sin una sesión iniciada, cambiar de documento exige reactivar la ayuda. Marcos incrustados, controles dentro de Shadow DOM y aplicaciones nativas quedan fuera de esta primera implementación. Un diseño con tamaños rígidos puede necesitar ajustes específicos.
 
 ## iPhone
 

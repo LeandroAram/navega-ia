@@ -1,6 +1,6 @@
 # Correspondencia del TEFI con el desarrollo de NAVEGA-IA
 
-Fecha de revisión: 8 de noviembre de 2026. Extensión revisada: 0.1.2.
+Fecha de revisión: 9 de noviembre de 2026. Extensión revisada: 0.2.1.
 
 Esta revisión relaciona el anteproyecto, las decisiones acordadas durante el desarrollo y el código existente. El proyecto conserva la finalidad de accesibilidad adaptativa mediante Machine Learning, pero cambió la prioridad de la asistencia externa y la plataforma inicial. El ciclo inteligente completo aún no está implementado.
 
@@ -20,8 +20,8 @@ El reglamento institucional citado por el Word no se revisó directamente en est
 | Finalidad, §§3.2 y 4.1 | Observar, estimar dificultad, ofrecer ayuda, registrar resultado y actualizar perfil. | Se conserva el ciclo y el control del usuario. | Solo está implementada parte de la asistencia manual; no hay ciclo inteligente completo. |
 | Alcance externo, §§4.2, 6 y 6.1 | MVP Android dentro de Lab; una prueba externa complementaria. | La asistencia sobre servicios reales pasa a ser central; se propone verificar dos servicios de sectores diferentes. | Cambio sustancial para revisar con el tutor. Hay una prueba manual limitada en un sitio de salud; EJESA fue inspeccionado, sin prueba manual completa de la extensión. |
 | Plataformas, §6.4 | Kotlin y Android Studio; AccessibilityService como ampliación. | Inicio técnico con extensión web en computadora; iPhone como plataforma deseada. | Extensión instalada y probada parcialmente en Edge. No hay implementación Kotlin, servicio Android ni aplicación Safari/iOS preparada. No se considera que una extensión de escritorio sustituya esos entregables automáticamente. |
-| Observación, §§3, 4.1 y 5.2 | Pausas, reintentos, retrocesos y ciclos; precisión táctil detallada en Lab. | Observar solo durante sesiones autorizadas; distinguir pausa de dificultad. | La extensión no mide ni conserva estas señales. Lab registra eventos con tiempo transcurrido en memoria; no calcula pausas ni exporta sesiones. |
-| Preparación de datos, §§5.2 y 6.4 | Diccionario, validación, transformaciones y ventanas previas a la ayuda. | Python se mantiene como componente de datos y modelos. | Existe un validador de registros agregados y dos ejemplos sintéticos. No hay ETL integrado, ventanas temporales ni exportación compatible desde Lab/extensión. |
+| Observación, §§3, 4.1 y 5.2 | Pausas, reintentos, retrocesos y ciclos; precisión táctil detallada en Lab. | Observar solo durante sesiones autorizadas; distinguir pausa de dificultad. | La extensión mide intervalos sin interacción y contadores, con consentimiento, pausa y continuidad temporal en el mismo origen. Faltan reintentos, retrocesos y ciclos con semántica de tarea. Lab registra eventos con tiempo transcurrido en memoria; no calcula pausas ni exporta sesiones. |
+| Preparación de datos, §§5.2 y 6.4 | Diccionario, validación, transformaciones y ventanas previas a la ayuda. | Python se mantiene como componente de datos y modelos. | Existe un validador de registros agregados y dos ejemplos sintéticos. La extensión exporta un resumen numérico con un validador Python específico. No hay ETL integrado, ventanas temporales ni exportación compatible desde Lab. |
 | Trazabilidad, §§4.6 y 5.2 | Código de participante y sesión, versión, procedencia y etiqueta. | Se conserva la separación por participante y la identificación de datos sintéticos. | El contrato Python actual tiene código de sesión y origen; faltan participante, versión, etiqueta, contexto de ayuda y separación antes/después. No es todavía un dataset para entrenar. |
 | Etiquetado, §4.5 | Rúbrica con autoinforme, observación y revisión de casos inciertos; tres estados operativos. | Se mantiene; una demora no será etiqueta automática de dificultad. | Rúbrica y piloto pendientes. Los clics y capturas de desarrollo no son ejemplos etiquetados. |
 | Modelos, §4.4 | Regresión logística y árbol de decisión frente a clase mayoritaria; Random Forest opcional. | Se conserva esta comparación mínima. | No se entrenó ningún modelo. El validador y las ayudas manuales no son IA. |
@@ -31,7 +31,7 @@ El reglamento institucional citado por el Word no se revisó directamente en est
 | Perfil, §§4.3 y 4.6 | Puntuación por tarea/ayuda, cantidad de observaciones y reinicio; bandit futuro. | Se conserva un perfil funcional sin etiquetas clínicas. | No hay persistencia de preferencias ni aprendizaje del efecto de ayudas. Mover el panel durante una página no constituye un perfil. |
 | Evaluación, §4.6 | Particiones por participante, F1 macro, métricas por clase, errores de oferta; pares de tareas equivalentes. | Se conserva el método y se documentará por separado la compatibilidad externa. | Sin evaluación de modelos ni estudio de eficacia. Las pruebas de software verifican comportamiento técnico únicamente. |
 | Muestra, §5.1 | Piloto de 3 adultos y 12 adultos principales; 72 sesiones previstas, sujeto a revisión. | No se acordó reemplazar esas cantidades. | Son planificación, no participantes reclutados ni resultados. Revisar viabilidad si se cambia el escenario de evaluación. |
-| Privacidad, §5.4 | Consentimiento, metadatos mínimos, exclusión de contenido sensible y opciones de pausa y borrado. | Se mantiene y se aplicará al registro externo. | La extensión no persiste ni transmite eventos; Lab pide aceptación de prueba y guarda en memoria. Falta protocolo de investigación, conservación y consentimiento de participantes. El permiso del navegador no lo reemplaza. |
+| Privacidad, §5.4 | Consentimiento, metadatos mínimos, exclusión de contenido sensible y opciones de pausa y borrado. | Se mantiene y se aplicará al registro externo. | La extensión conserva temporalmente contadores y el origen web sin rutas en memoria de sesión del navegador, con borrado y sin transmisión; Lab pide aceptación de prueba y guarda en memoria. Falta protocolo de investigación, conservación y consentimiento de participantes. El permiso del navegador no lo reemplaza. |
 | Lab, §§5.1 y 6.1 | Tres tareas reproducibles, dos condiciones y ciclo completo. | Se conserva como entorno controlado para comparar y validar. | Hay recorrido hasta servicio, día y horario ficticios. Faltan revisión final, confirmación, condiciones comparables y ciclo integrado. |
 | Integración, §§6.3 y 6.4 | Python/FastAPI local, SQLite y demostración sin depender de Internet. | Arquitectura definitiva pendiente de alcance y mediciones. | No hay API, base de datos ni inferencia conectada. La prueba de sitios reales depende de su disponibilidad; debe distinguirse del respaldo local de Lab. |
 | Entrega, §§7 y 8 | Cinco fases, 13 semanas desde T0, defensa y evidencia reproducible. | Trabajo por incrementos con objetivo y prueba. | Repositorio privado en GitHub y pruebas iniciales. Sin T0 confirmado, no corresponde afirmar cumplimiento del cronograma ni porcentaje de avance total. |
@@ -47,25 +47,14 @@ El reglamento institucional citado por el Word no se revisó directamente en est
 
 Estos puntos son propuestas de ajuste, no una aprobación institucional registrada. El Word original permanece como referencia; esta tabla permite preparar una revisión explícita.
 
-## Próximo incremento propuesto: observación voluntaria de pausas
+## Incremento implementado: observación voluntaria y continuidad (0.2.1)
 
-**Objetivo:** medir intervalos sin interacción durante una sesión de prueba en la página actual. Todavía no clasificar personas ni ofrecer ayudas automáticas.
+Se implementaron consentimiento explícito, contadores numéricos, tiempos sin interacción, pausa/reanudación, borrado y descarga JSON. Se excluyen el uso del panel, la selección manual, pestañas ocultas y ventanas sin foco. No se leen valores de campos.
 
-**Alcance acotado:** aviso de datos registrados, inicio voluntario, pausa/reanudación, contador visible y borrado. Mantener solo contadores y tiempos en memoria; no registrar textos, valores de campos, URL, mensajes, diagnósticos ni capturas.
+La prueba del usuario detectó que navegar a otra sección borraba la medición. La corrección conserva el resumen en memoria de sesión de la extensión, limitado a la misma pestaña y origen web. El origen sin ruta se conserva únicamente para aplicar ese límite y no se incluye en la exportación. Se excluye el tiempo de carga y se respeta la pausa manual. Los controles adaptados no se trasladan entre documentos. Ver el procedimiento y los límites de recuperación en README.
 
-**Definición que habrá que implementar y documentar:** una pausa es un intervalo sin los eventos de interacción especificados mientras la página permanece visible. Es una señal operativa, no prueba de dificultad ni medida exacta de atención. Una pestaña oculta o una sesión pausada no debe contarse como dificultad. El primer incremento se limitará a la página actual; no prometerá seguimiento entre sitios o aplicaciones.
-
-**Criterios de aceptación:**
-
-- Antes de aceptar no se cuentan ni conservan interacciones.
-- El contador responde a una espera controlada y a los eventos definidos.
-- Pausar, ocultar la pestaña y reanudar tienen un comportamiento explícito y comprobado.
-- Borrar o cerrar elimina los registros de esa sesión y detiene la observación.
-- La ayuda manual sigue funcionando y no se escriben ni envían formularios.
-- Se prueba que valores de campos y texto de la página no entran en el registro.
-
-El umbral de una futura oferta automática se determinará mediante piloto y validación; no se fija ahora un número de segundos como señal universal de dificultad.
+Pruebas automatizadas de lógica e interfaz con dobles del navegador aprobadas; verificación de esta corrección en Edge pendiente. El usuario confirmó el medidor anterior, pero eso no verifica aún la continuidad corregida. No hay clasificación, oferta automática ni estudio de eficacia. El umbral de ayuda se determinará mediante piloto y validación.
 
 ## Cómo presentar el avance
 
-La evidencia disponible demuestra una ayuda manual reversible sobre controles concretos de una página real en Edge. El aporte de Machine Learning, la observación externa, el perfil funcional y la evaluación de utilidad permanecen pendientes. El próximo incremento aborda observación; los posteriores incorporarán datos trazables, etiquetado, modelos, inferencia y evaluación.
+La evidencia disponible demuestra una ayuda manual reversible sobre controles concretos de una página real en Edge. La observación externa voluntaria ya tiene una implementación inicial. Machine Learning, el perfil funcional y la evaluación de utilidad permanecen pendientes. Los siguientes incrementos deberán incorporar datos trazables, etiquetado, modelos, inferencia y evaluación.

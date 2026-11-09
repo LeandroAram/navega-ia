@@ -14,7 +14,7 @@ class Element {
   attachShadow(){this.shadow=Object.fromEntries(['body','footer','move','fold','pick','grow','restore','status','close'].map(id=>[id,new Element()]));this.shadow.fold.setAttribute('aria-expanded','true');return {getElementById:id=>this.shadow[id],querySelector:()=>new Element()};}
 }
 const document=new Element();document.head=new Element();document.body=new Element();document.activeElement=new Element();document.createElement=tag=>new Element(tag);
-const window=new Element();const context=vm.createContext({document,window,Element,AbortController,crypto:require('node:crypto').webcrypto,getComputedStyle:()=>({fontSize:'14',display:'inline'})});
+const window=new Element();const context=vm.createContext({document,window,Element,AbortController,NavegaObservation:{attach:()=>({refresh(){}})},crypto:require('node:crypto').webcrypto,getComputedStyle:()=>({fontSize:'14',display:'inline'})});
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../extension/content.js'),'utf8'),context);
 const [host,preview]=document.body.children, ui=host.shadow, banner=ui.body.children[0];
 const target=new Element('a');target.control=true;

@@ -9,8 +9,8 @@
   host.style.cssText = 'all:initial!important;position:fixed!important;right:12px!important;bottom:12px!important;z-index:2147483647!important;max-width:calc(100vw - 24px)!important;';
   const root = host.attachShadow({mode: 'open'});
   root.innerHTML = `<style>
-    :host{color-scheme:light}*{box-sizing:border-box}.panel{width:300px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;background:#f7faf4;color:#173e34;border:2px solid #12574c;border-radius:14px;box-shadow:0 5px 24px #0003;font:16px/1.4 system-ui}.toolbar{padding:12px;background:#f7faf4;position:sticky;top:0;z-index:1;border-bottom:1px solid #d4dfd4}h2{font-size:19px;margin:0 0 6px}.toolbar-actions{display:flex;gap:8px}.toolbar-actions button{flex:1;width:auto;margin:0;font-size:14px}#body{padding:0 12px 12px;max-height:46vh;overflow:auto;overscroll-behavior:contain}p{margin:8px 0;font-size:14px}button{display:block;width:100%;min-height:44px;padding:9px;margin:7px 0;background:#12574c;color:white;border:1px solid #12574c;border-radius:8px;font:inherit;cursor:pointer}button.secondary{background:white;color:#12574c}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,summary:focus-visible{outline:3px solid #af5400;outline-offset:2px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;text-decoration:underline}details p{font-size:13px}.footer{padding:0 12px 10px;border-top:1px solid #d4dfd4}.footer button{margin-bottom:0}[hidden]{display:none!important}@media(max-height:480px){#body{max-height:30vh}}
-    </style><section class="panel" aria-label="Asistencia NAVEGA-IA"><div class="toolbar"><h2 tabindex="-1">NAVEGA-IA</h2><div class="toolbar-actions"><button id="move" class="secondary">Mover a izquierda</button><button id="fold" class="secondary" aria-expanded="true" aria-controls="body">Minimizar</button></div></div><div id="body"><button id="pick">Elegir un control</button><button id="grow" disabled>Agrandar control elegido</button><button id="restore" class="secondary" disabled>Restaurar cambios</button><p id="status" role="status">Elegí un control de la página para adaptarlo.</p><details><summary>Cómo usar y privacidad</summary><p>Ayuda manual, todavía sin IA. Elegí un botón, enlace, campo o lista fuera del panel. El primer clic selecciona el control.</p><p>Con teclado: Tab hasta el control y Enter. Escape cancela. En pantalla táctil, tocá el control.</p><p>No se guardan datos ni se envían formularios. Al cambiar de página, volvé a activar la extensión.</p></details></div><div class="footer" id="footer"><button id="close" class="secondary">Cerrar y restaurar</button></div></section>`;
+    :host{color-scheme:light}*{box-sizing:border-box}.panel{width:300px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;background:#f7faf4;color:#173e34;border:2px solid #12574c;border-radius:14px;box-shadow:0 5px 24px #0003;font:16px/1.4 system-ui}.toolbar{padding:12px;background:#f7faf4;position:sticky;top:0;z-index:1;border-bottom:1px solid #d4dfd4}h2{font-size:19px;margin:0 0 6px}.toolbar-actions{display:flex;gap:8px}.toolbar-actions button{flex:1;width:auto;margin:0;font-size:14px}#body{padding:0 12px 12px;max-height:46vh;overflow:auto;overscroll-behavior:contain}p{margin:8px 0;font-size:14px}button{display:block;width:100%;min-height:44px;padding:9px;margin:7px 0;background:#12574c;color:white;border:1px solid #12574c;border-radius:8px;font:inherit;cursor:pointer}button.secondary{background:white;color:#12574c}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,summary:focus-visible{outline:3px solid #af5400;outline-offset:2px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;text-decoration:underline}details p{font-size:13px}.observation-consent{display:flex;gap:8px;font-size:14px;padding:8px 0}.observation-consent input{width:22px;height:22px;flex:none}dl{font-size:14px}dt{margin-top:6px}dd{margin:0;font-weight:650}.footer{padding:0 12px 10px;border-top:1px solid #d4dfd4}.footer button{margin-bottom:0}[hidden]{display:none!important}@media(max-height:480px){#body{max-height:30vh}}
+    </style><section class="panel" aria-label="Asistencia NAVEGA-IA"><div class="toolbar"><h2 tabindex="-1">NAVEGA-IA</h2><div class="toolbar-actions"><button id="move" class="secondary">Mover a izquierda</button><button id="fold" class="secondary" aria-expanded="true" aria-controls="body">Minimizar</button></div></div><div id="body"><button id="pick">Elegir un control</button><button id="grow" disabled>Agrandar control elegido</button><button id="restore" class="secondary" disabled>Restaurar cambios</button><p id="status" role="status">Elegí un control de la página para adaptarlo.</p><details><summary>Cómo usar y privacidad</summary><p>Ayuda manual, todavía sin IA. Elegí un botón, enlace, campo o lista fuera del panel. El primer clic selecciona el control.</p><p>Con teclado: Tab hasta el control y Enter. Escape cancela. En pantalla táctil, tocá el control.</p><p>La medición es opcional y requiere aceptación. Conserva contadores, tiempos y el origen del sitio en memoria temporal para continuar entre secciones; podés descargar el resumen numérico o borrar la sesión. No se envían formularios ni datos a servidores.</p></details></div><div class="footer" id="footer"><button id="close" class="secondary">Cerrar y restaurar</button></div></section>`;
   const get = id => root.getElementById(id);
   const sheet = document.createElement('style');
   document.head.append(sheet); document.body.append(host);
@@ -27,6 +27,7 @@
   preview.style.setProperty('display', 'none', 'important');
   document.body.append(preview);
   let picking = false, selected = null, selectedAttribute = null;
+  let observation = null;
   const changed = new Map();
   const abort = new AbortController();
   const selector = 'button,a[href],a[onclick],input:not([type="hidden"]),select,textarea,[role="button"],[role="link"],[role="combobox"]';
@@ -58,7 +59,7 @@
     preview.hidden = false;
     preview.style.setProperty('display', 'block', 'important');
   }
-  function cancelPick() { picking = false; instruction.hidden = true; clearPreview(); get('pick').textContent = 'Elegir un control'; get('pick').setAttribute('aria-pressed', 'false'); }
+  function cancelPick() { picking = false; instruction.hidden = true; clearPreview(); get('pick').textContent = 'Elegir un control'; get('pick').setAttribute('aria-pressed', 'false'); observation?.refresh(); }
   get('pick').setAttribute('aria-pressed', 'false');
   document.addEventListener('pointerover', previewControl, {capture:true, signal:abort.signal});
   document.addEventListener('focusin', previewControl, {capture:true, signal:abort.signal});
@@ -68,7 +69,7 @@
   window.addEventListener('resize', clearPreview, {signal:abort.signal});
   get('pick').addEventListener('click', () => {
     if (picking) { cancelPick(); status('Selección cancelada.'); return; }
-    picking = true; instruction.hidden = false; get('pick').textContent = 'Cancelar selección'; get('pick').setAttribute('aria-pressed', 'true');
+    picking = true; observation?.refresh(); instruction.hidden = false; get('pick').textContent = 'Cancelar selección'; get('pick').setAttribute('aria-pressed', 'true');
     get('body').scrollTop = 0;
     status('Esperando tu selección en la página.');
   });
@@ -106,5 +107,6 @@
   get('fold').addEventListener('click', () => {const open=get('fold').getAttribute('aria-expanded')==='true';get('body').hidden=open;get('footer').hidden=open;get('fold').setAttribute('aria-expanded',String(!open));get('fold').textContent=open?'Mostrar panel':'Minimizar';cancelPick();status('Selección pausada. Podés elegir otro control.');});
   get('close').addEventListener('click', () => {cancelPick();restore();abort.abort();preview.remove();host.remove();sheet.remove();delete globalThis[key];if(originalFocus?.isConnected)originalFocus.focus();});
   globalThis[key] = {open(){get('body').hidden=false;get('footer').hidden=false;get('fold').setAttribute('aria-expanded','true');get('fold').textContent='Minimizar';root.querySelector('h2').focus();}};
+  observation = globalThis.NavegaObservation.attach(root, host, {signal: abort.signal, isPicking: () => picking});
   globalThis[key].open();
 })();

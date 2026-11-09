@@ -1,0 +1,55 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
+const {createTracker} = require('../extension/observation.js');
+const data = {}, tabs = new Map([[7,{url:'https://example.org/start'}]]), injections=[];
+let listeners;
+const clone = value => JSON.parse(JSON.stringify(value));
+function boot() {
+  listeners = {};
+  const chrome = {
+    runtime:{id:'test',onMessage:{addListener:fn=>listeners.message=fn}},
+    storage:{session:{
+      get:async key=>data[key]?{[key]:clone(data[key])}:{},
+      set:async value=>Object.assign(data,clone(value)),
+      remove:async key=>{delete data[key];}
+    }},
+    tabs:{get:async id=>tabs.get(id),onUpdated:{addListener:fn=>listeners.update=fn},onRemoved:{addListener:fn=>listeners.remove=fn}},
+    scripting:{executeScript:async args=>injections.push(args)}
+  };
+  const context=vm.createContext({chrome,URL,Promise,performance,importScripts(){},NavegaObservation:require('../extension/observation.js')});
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../extension/background.js'),'utf8'),context);
+}
+const sender=(documentId='doc1',url=tabs.get(7).url)=>({id:'test',tab:{id:7},frameId:0,documentId,url,documentLifecycle:'active'});
+const send=(action,extra={},from=sender())=>new Promise(resolve=>listeners.message({channel:'navega-observation',action,...extra},from,resolve));
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+(async()=>{
+  boot();
+  assert.equal((await send('load')).snapshot,null);
+  let time=0; const tracker=createTracker(()=>time);tracker.start(true);time=2000;tracker.activity('clicks');
+  assert.equal((await send('start',{snapshot:tracker.snapshot()})).ok,false);
+  assert.equal((await send('start',{consent:true,snapshot:tracker.snapshot()})).ok,true);
+  time=3000;tracker.pause();await send('save',{snapshot:tracker.snapshot()});
+  boot(); // worker restart retains only session storage
+  tabs.set(7,{url:'https://example.org/next?private=not-stored'});
+  listeners.update(7,{status:'complete'},tabs.get(7));await flush();
+  assert.equal(injections.length,1);
+  const restored=(await send('load',{},sender('doc2'))).snapshot;
+  assert.equal(restored.active_ms,3000);assert.equal(restored.counts.clicks,1);assert.equal(restored.state,'paused');
+  assert.equal((await send('save',{snapshot:tracker.snapshot()},sender('doc1'))).ok,false);
+  assert.equal((await send('erase',{},sender('doc1'))).ok,false);
+  assert.equal((await send('save',{snapshot:{...restored,text:'private'}},sender('doc2'))).ok,false);
+  assert(!JSON.stringify(data).includes('private'));
+  const next=createTracker(()=>time);assert(next.restore(restored));time=90000;
+  assert.equal(next.snapshot().active_ms,3000); // manual pause survives navigation
+  next.resume();time+=1000;assert.equal(next.snapshot().active_ms,4000);
+  assert.equal(next.snapshot().current_gap_ms,1000); // loading time excluded
+  tabs.set(7,{url:'https://other.org/'});listeners.update(7,{url:'https://other.org/'},tabs.get(7));await flush();
+  assert.equal(Object.keys(data).length,0);assert.equal(injections.length,1);
+  assert.equal((await send('load',{},sender('doc3'))).snapshot,null);
+  assert.equal((await send('start',{consent:true,snapshot:tracker.snapshot()}, {...sender('doc3'),frameId:1})).ok,false);
+  await send('start',{consent:true,snapshot:tracker.snapshot()},sender('doc3'));
+  await send('erase',{},sender('doc3'));assert.equal(Object.keys(data).length,0);
+  await send('start',{consent:true,snapshot:tracker.snapshot()},sender('doc3'));
+  listeners.remove(7);await flush();assert.equal(Object.keys(data).length,0);
+  console.log('PASS: consent, worker restart, same-origin reinjection, totals and pause restored, stale writes rejected, privacy schema, cross-origin stop, tab close and erase.');
+})().catch(error=>{console.error(error);process.exitCode=1;});
