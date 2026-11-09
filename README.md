@@ -2,11 +2,13 @@
 
 Proyecto de asistencia adaptativa durante el uso de servicios digitales reales: turnos médicos, trámites y otros sitios compatibles. NAVEGA-Lab es un laboratorio de evaluación; no sustituye el objetivo de asistencia externa.
 
+La [tabla de correspondencia con el TEFI](docs/CORRESPONDENCIA_TEFI.md) relaciona el anteproyecto con los cambios acordados, la evidencia actual y los pendientes. Incluye el próximo incremento propuesto de observación voluntaria; esa función todavía no está implementada.
+
 ## Incremento 0.1.2 — panel compacto y cambio de lado
 
 El panel reduce textos repetidos y coloca las instrucciones completas en **Cómo usar y privacidad**. La cabecera mantiene **Mover a izquierda/derecha** y **Minimizar**. El área de contenido tiene desplazamiento independiente y el cierre queda fuera de esa área. Los controles conservan un mínimo de 44 píxeles de altura.
 
-El cambio de lado conserva la selección; minimizar cancela la búsqueda de un control, conservando las adaptaciones hasta restaurarlas. Se comprobaron estos estados mediante las pruebas de lógica. La inspección visual de esta versión en Edge queda pendiente de la prueba con el usuario.
+El cambio de lado conserva la selección; minimizar cancela la búsqueda de un control, conservando las adaptaciones hasta restaurarlas. Se comprobaron estos estados mediante las pruebas de lógica. El usuario mostró el panel actualizado en Edge y confirmó el cambio de lado y minimizar/mostrar. Esta comprobación es de funcionamiento, no de eficacia ni compatibilidad general.
 
 Para actualizar: cerrar y restaurar, pulsar **Volver a cargar** en la tarjeta de la extensión, comprobar **0.1.2**, recargar la página y activar la ayuda de nuevo.
 
