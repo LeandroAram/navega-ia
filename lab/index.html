@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#12574c">
+<title>NAVEGA-IA · Un paso a la vez</title>
+<meta name="description" content="Un espacio para practicar trámites con calma y elegir la ayuda que necesitás.">
+<link rel="stylesheet" href="style.css"><script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+<header><a class="brand" href="./" aria-label="NAVEGA-IA, inicio"><span class="mark" aria-hidden="true">↗</span> NAVEGA<span>IA</span></a><span class="lab">NAVEGA-Lab <span aria-hidden="true">/</span> Espacio de práctica</span></header>
+<main id="main">
+<section class="intro"><span class="eyebrow">A TU RITMO, PASO A PASO</span><h1 tabindex="-1" id="heading">Hacer un trámite puede<br>ser más sencillo.</h1><p id="lead">Practicá cómo pedir un turno en un espacio tranquilo, con ayuda cuando la necesites.</p></section>
+<div class="workspace">
+<aside class="journey" aria-label="Tu recorrido"><span class="eyebrow">TU RECORRIDO</span><ol><li id="step1" aria-current="step"><span>1</span><div>Prepararte<small>Conocé cómo funciona</small></div></li><li id="step2"><span>2</span><div>Elegir un servicio<small>Decidí qué querés practicar</small></div></li><li id="step3"><span>3</span><div>Elegir un turno<small>Buscá un día y un horario</small></div></li><li class="future"><span>4</span><div>Revisar y finalizar<small>Próxima etapa</small></div></li></ol><p class="aside-note">No hay apuro.<br>Podés pedir ayuda o detenerte.</p></aside>
+<section class="panel" id="welcome" aria-labelledby="welcome-title"><div class="section-top"><span class="tag">ANTES DE EMPEZAR</span><span class="time">Sin límite de tiempo</span></div><h2 id="welcome-title">Un lugar para practicar</h2><p>Vas a elegir un servicio, un día y un horario ficticios. Es una práctica: <strong>no se reserva un turno real.</strong></p><div class="facts"><div><span aria-hidden="true">01</span><p><strong>Sin datos personales</strong><br>No te pediremos nombre, DNI ni contraseña.</p></div><div><span aria-hidden="true">02</span><p><strong>Vos elegís la ayuda</strong><br>Podés agrandar los controles o activar una guía.</p></div><div><span aria-hidden="true">03</span><p><strong>Podés detenerte</strong><br>Al salir de la práctica borramos el registro de esta sesión.</p></div></div><details><summary>¿Qué registra esta práctica?</summary><p>Si aceptás, registramos los pasos visitados, el tiempo transcurrido, el servicio, el día y el horario elegidos, los retrocesos y los cambios de ayuda. Se mantienen únicamente en la memoria de esta página y se borran al detener la práctica, recargarla o cerrarla. No se envían como datos de la práctica a un servidor.</p><p>Esta aceptación corresponde a una prueba de desarrollo. El protocolo para investigar con participantes se preparará antes de esa etapa. Todavía no hay un modelo de inteligencia artificial integrado.</p></details><label class="consent"><input type="checkbox" id="consent"><span>Entiendo que es una práctica y acepto este registro temporal.</span></label><button class="primary" id="start" disabled>Comenzar la práctica <span aria-hidden="true">→</span></button><p class="hint">Para comenzar, marcá la casilla de aceptación.</p></section>
+<section class="panel" id="services" aria-labelledby="service-title" hidden><div class="section-top"><span class="tag">PASO 2</span><button class="text-button" id="stop">Detener práctica</button></div><h2 id="service-title" tabindex="-1">¿Qué servicio querés elegir?</h2><p>Elegí una de estas opciones de práctica. Podés cambiarla antes de continuar.</p><p id="guide" class="guide" hidden>Primero tocá un servicio. Después, elegí «Elegir día y horario».</p><fieldset><legend class="sr-only">Servicios ficticios</legend><label class="service"><input type="radio" name="service" value="Atención ciudadana"><span><strong>Atención ciudadana</strong><small>Orientación para una consulta general.</small></span><span class="service-icon" aria-hidden="true">↗</span></label><label class="service"><input type="radio" name="service" value="Biblioteca municipal"><span><strong>Biblioteca municipal</strong><small>Información para acceder a la biblioteca.</small></span><span class="service-icon" aria-hidden="true">↗</span></label><label class="service"><input type="radio" name="service" value="Actividades culturales"><span><strong>Actividades culturales</strong><small>Consulta sobre talleres y actividades.</small></span><span class="service-icon" aria-hidden="true">↗</span></label></fieldset><button class="primary" id="save" disabled>Elegir día y horario <span aria-hidden="true">→</span></button><p class="hint">Todos los servicios de esta práctica son ficticios.</p></section>
+<section class="panel" id="schedule" aria-labelledby="schedule-title" hidden>
+<div class="section-top"><span class="tag">PASO 3</span><button class="text-button" id="stop-schedule">Detener práctica</button></div>
+<h2 id="schedule-title" tabindex="-1">Elegí tu día y horario</h2>
+<p>Servicio: <strong id="chosen-service"></strong></p>
+<p>Estas opciones son ficticias. Los horarios corresponden a Argentina.</p>
+<p id="schedule-guide" class="guide" hidden></p>
+<fieldset class="slot-field"><legend>1. Elegí un día</legend><div id="days" class="day-list"></div></fieldset>
+<fieldset class="slot-field" id="time-section" hidden><legend>2. Elegí un horario</legend><div id="times" class="time-list"></div></fieldset>
+<button class="primary" id="save-slot" disabled>Guardar día y horario <span aria-hidden="true">→</span></button>
+<p class="hint">Para guardar, elegí un día y un horario.</p>
+<button class="text-button back-button" id="back-service">← Volver a elegir servicio</button>
+<div id="result" class="result" role="status" hidden></div>
+</section>
+</div>
+<section class="help" aria-labelledby="help-title"><div><span class="help-icon" aria-hidden="true">?</span><div><h2 id="help-title">¿Necesitás ayuda?</h2><p>Acomodá la experiencia como te resulte más fácil.</p></div></div><div class="help-controls"><button id="large" aria-pressed="false">Controles más grandes</button><button id="guidance" aria-pressed="false">Guía paso a paso</button></div></section>
+<p id="notice" class="notice" role="status"></p>
+</main><footer><span>NAVEGA-IA · Accesibilidad adaptativa</span><span>Etapa 2 · Ayudas manuales</span></footer>
+</body></html>

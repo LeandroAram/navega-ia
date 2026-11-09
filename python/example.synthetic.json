@@ -1,0 +1,4 @@
+[
+  {"session_code":"S-0001","origin":"synthetic","task":"service_selection","duration_ms":18000,"backtracks":0,"retries":0,"help_requests":0,"completed":true},
+  {"session_code":"S-0002","origin":"synthetic","task":"appointment_selection","duration_ms":42000,"backtracks":2,"retries":1,"help_requests":1,"completed":false}
+]
