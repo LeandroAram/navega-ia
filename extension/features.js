@@ -27,6 +27,10 @@
       previous = event.t;
     }
     raw.longest_gap_ms = Math.round(Math.max(raw.longest_gap_ms, now - previous));
+    // A dead click is recorded ~800 ms after its click, so a window edge can split them; keep parts within wholes.
+    raw.repeat_clicks = Math.min(raw.repeat_clicks, raw.clicks);
+    raw.dead_clicks = Math.min(raw.dead_clicks, raw.clicks);
+    raw.revisits = Math.min(raw.revisits, raw.section_changes);
     return raw;
   }
 

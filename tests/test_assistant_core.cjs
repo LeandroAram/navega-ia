@@ -66,6 +66,8 @@ time = 5000; assert.equal(t.section('/turnos'), 'new'); time = 6000; assert.equa
 time = 7000; t.activity('invalid_events'); t.activity('backtracks');
 const w = t.window();
 assert.deepEqual([w.clicks, w.repeat_clicks, w.scroll_groups, w.scroll_reversals, w.section_changes, w.revisits, w.invalid_events, w.backtracks], [1, 1, 3, 1, 2, 1, 1, 1]);
+const edge = F.rawWindow([{t: 500, k: 'clicks'}, {t: 1300, k: 'dead_clicks'}, {t: 1400, k: 'revisits'}], 30800);
+assert.equal(edge.clicks, 0); assert.equal(edge.dead_clicks, 0); assert.equal(edge.revisits, 0);
 const snap = t.snapshot();
 assert(O.validSnapshot(snap)); assert(!JSON.stringify(snap).includes('turnos')); assert(!JSON.stringify(snap).includes('dni'));
 assert.equal(O.validSnapshot({...snap, events: [...snap.events, {t: 1, k: 'clicks'}]}), false);
