@@ -77,8 +77,11 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
       await chrome.storage.session.remove(key); return false;
     }
     return change.status === 'complete';
-  }).then(inject => {
-    if (inject) return chrome.scripting.executeScript({target:{tabId},files:NAVEGA_SCRIPTS});
+  }).then(async inject => {
+    if (!inject) return;
+    // Fragment and SPA navigations keep the same document: re-opening it would steal focus and pause measurement.
+    const [alive] = await chrome.scripting.executeScript({target:{tabId}, func: () => !!globalThis.__navegaAssistV03});
+    if (!alive?.result) return chrome.scripting.executeScript({target:{tabId},files:NAVEGA_SCRIPTS});
   }).catch(() => { /* A restricted or closed tab cannot receive scripts. */ });
 });
 chrome.tabs.onRemoved.addListener(tabId => { serial(() => chrome.storage.session.remove(keyFor(tabId))); });

@@ -63,7 +63,8 @@
     const q = normalize(query);
     if (!q) return [];
     const pool = [...map.headings.map(h => ({el: h.el, name: h.name, kind: 'título'})),
-      ...map.controls.map(el => ({el, name: nameOf(el), kind: kindOf(el)}))];
+      ...map.controls.map(el => ({el, name: nameOf(el), kind: kindOf(el)})),
+      ...[...document.querySelectorAll('fieldset > legend')].filter(l => visible(l) && !own(l)).map(l => ({el: l.parentElement, name: textOf(l), kind: 'grupo de opciones'}))];
     const words = q.split(' ');
     return pool.map(item => {
       const n = normalize(item.name);
@@ -214,7 +215,9 @@
       const p = document.createElement('p'); p.textContent = parts.join(' ');
       const heads = document.createElement('div'); heads.setAttribute('role', 'list');
       list(heads, map.headings.slice(0, 8).map(h => ({...h, go: () => { highlight(h.el, false); status('Título resaltado: ' + h.name); }})), h => 'Ir a: ' + h.name);
-      out.replaceChildren(p, heads);
+      const actions = document.createElement('div'); actions.setAttribute('role', 'list');
+      list(actions, map.buttons.slice(0, 6).map(el => ({el, name: nameOf(el)})).filter(b => b.name).map(b => ({...b, go: () => { highlight(b.el, false); status('Botón resaltado: ' + b.name + '. NAVEGA-IA no lo pulsa por vos.'); }})), b => 'Ver botón: ' + b.name);
+      out.replaceChildren(p, heads, actions);
       used('summary');
       status('Resumen de la pantalla listo. Podés ir a un título.');
       return parts.join(' ');
@@ -282,6 +285,7 @@
       const why = decision.indicators.map(i => INDICATOR_TEXT[i]).join(', ');
       get('offer-why').textContent = `Señales de los últimos 30 segundos: ${why}. Estimación del modelo experimental: ${Math.round(decision.need * 100)}% (umbral ${Math.round(decision.threshold * 100)}%). El modelo fue entrenado con datos sintéticos; no es un diagnóstico.`;
       get('offer').hidden = false;
+      get('offer').scrollIntoView?.({block: 'nearest'});
       update({type: 'offer_shown'});
       status('Hay una sugerencia de ayuda en el panel.');
       onChange?.(true);

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Fixture de pruebas NAVEGA-IA (no es un servicio real)</title>
+<style>body{font-family:sans-serif;max-width:720px;margin:2rem auto;line-height:1.4}section{min-height:900px;border-top:1px solid #ccc}</style></head>
+<body>
+<h1>Página de prueba local</h1>
+<p>Fixture técnico para pruebas automáticas. No representa ningún servicio real.</p>
+<nav><a href="#datos">Datos</a> · <a href="#ayuda">Ayuda</a> · <a href="second.html">Otra página</a></nav>
+<button id="dead" type="button">Continuar (sin efecto)</button>
+<section id="datos"><h2>Datos de contacto</h2>
+<form id="contact" action="/never" method="post">
+  <label for="nombre">Nombre</label> <input id="nombre" name="nombre" required>
+  <label for="email">Correo</label> <input id="email" name="email" type="email" required>
+  <label for="clave">Contraseña</label> <input id="clave" name="clave" type="password">
+  <fieldset><legend>Preferencia de contacto</legend>
+    <label><input type="radio" name="via" value="tel"> Teléfono</label><label><input type="radio" name="via" value="mail"> Correo</label></fieldset>
+  <button id="send" type="submit">Enviar solicitud</button>
+</form></section>
+<section id="ayuda"><h2>Ayuda y preguntas frecuentes</h2><p>Contenido de ejemplo.</p></section>
+<script>
+window.__submits = 0;
+document.getElementById('contact').addEventListener('submit', e => { window.__submits++; e.preventDefault(); });
+</script>
+</body></html>

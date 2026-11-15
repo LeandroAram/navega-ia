@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
 const {createTracker} = require('../extension/observation.js');
 const data = {}, tabs = new Map([[7,{url:'https://example.org/start'}]]), injections=[];
+let alive=false;
 let listeners;
 const clone = value => JSON.parse(JSON.stringify(value));
 function boot() {
@@ -14,7 +15,7 @@ function boot() {
       remove:async key=>{delete data[key];}
     }},
     tabs:{get:async id=>tabs.get(id),onUpdated:{addListener:fn=>listeners.update=fn},onRemoved:{addListener:fn=>listeners.remove=fn}},
-    scripting:{executeScript:async args=>injections.push(args)}
+    scripting:{executeScript:async args=>args.func?[{result:alive}]:injections.push(args)}
   };
   const context=vm.createContext({chrome,URL,Promise,performance,importScripts(){},NAVEGA_SCRIPTS:['content.js'],NavegaProfile:require('../extension/profile.js'),NavegaObservation:require('../extension/observation.js')});
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../extension/background.js'),'utf8'),context);
@@ -33,6 +34,9 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
   tabs.set(7,{url:'https://example.org/next?private=not-stored'});
   listeners.update(7,{status:'complete'},tabs.get(7));await flush();
   assert.equal(injections.length,1);
+  alive=true;listeners.update(7,{status:'complete'},tabs.get(7));await flush();await flush();
+  assert.equal(injections.length,1,'a live document (fragment/SPA navigation) is not re-injected');
+  alive=false;
   const restored=(await send('load',{},sender('doc2'))).snapshot;
   assert.equal(restored.active_ms,3000);assert.equal(restored.counts.clicks,1);assert.equal(restored.state,'paused');
   assert.equal((await send('save',{snapshot:tracker.snapshot()},sender('doc1'))).ok,false);
