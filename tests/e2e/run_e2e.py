@@ -220,6 +220,8 @@ def fixture_flow(ctx, worker, url, r):
     r.check('exported summary passes the Python validator', out.returncode == 0, out.stdout + out.stderr)
 
     active_before = p.locator('#obs-active').inner_text()
+    sections = lambda: sum(v['snapshot']['counts']['section_changes'] for v in storage(worker, 'session').values())
+    sections_before = sections()
     page.locator('a[href="second.html"]').click()
     page.wait_for_url('**/second.html')
     p2 = panel(page)
@@ -229,6 +231,10 @@ def fixture_flow(ctx, worker, url, r):
     except Exception:
         persisted = False
     r.check('same-origin navigation keeps the panel and measurement', persisted, active_before)
+    page.locator('h1').first.click()
+    time.sleep(1.5)
+    r.check('full same-origin navigation counts a section change once measurement resumes',
+            sections() > sections_before, (sections_before, sections()))
     reloaded = storage(worker, 'local')
     r.check('saved profile reloads on the new page', bool(reloaded))
 

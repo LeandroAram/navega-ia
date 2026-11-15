@@ -37,7 +37,7 @@
     let lastState = 'idle';
     const connected = typeof chrome !== 'undefined' && !!chrome.runtime?.sendMessage;
     let ready = !connected, departing = false, lastSaved = -Infinity;
-    let lastClick = {control: null, time: -Infinity}, lastPointer = -Infinity, mutations = 0, lastInvalid = -Infinity;
+    let pendingArrival = false, lastClick = {control: null, time: -Infinity}, lastPointer = -Infinity, mutations = 0, lastInvalid = -Infinity;
     const scrollPositions = new WeakMap();
     const sectionKey = () => globalThis.location ? location.pathname + location.hash : '';
     function request(action, extra = {}) {
@@ -54,7 +54,7 @@
     }
     function tick() {
       availability();
-      if (tracker.isRunning()) tracker.section(sectionKey());
+      if (tracker.isRunning()) { if (pendingArrival) arrived(); else tracker.section(sectionKey()); }
       if (performance.now() - lastTick >= 1000) {
         lastTick = performance.now();
         if (tracker.isRunning()) onTick(tracker.window(), tracker.assistState());
@@ -64,6 +64,9 @@
     function startTimer() { clearTimer(); timer = setInterval(tick, 250); }
     function arrived() {
       // A full navigation inside the same site: count section change and history movement.
+      // Measurement can still be unavailable (the reopened panel holds focus): count once it resumes.
+      pendingArrival = !tracker.isRunning();
+      if (pendingArrival) return;
       tracker.section(sectionKey());
       const nav = globalThis.performance?.getEntriesByType?.('navigation')?.[0];
       if (nav?.type === 'back_forward') tracker.activity('backtracks');
