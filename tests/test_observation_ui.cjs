@@ -14,7 +14,7 @@ let time=0,focused=true,picking=false,interval=null,blob=null;
 const document=new Node(),window=new Node(),host=new Node(),root=new Node(),controller=new AbortController();
 document.visibilityState='visible';document.hasFocus=()=>focused;document.createElement=()=>new Node();root.nodes.body=new Node();
 const context=vm.createContext({document,window,performance:{now:()=>time},setInterval:fn=>(interval=fn,1),clearInterval:()=>interval=null,setTimeout:fn=>fn(),Blob,URL:{createObjectURL:b=>(blob=b,'blob:test'),revokeObjectURL(){}}});
-for(const file of ['observation.js','observation-ui.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../extension',file),'utf8'),context);
+for(const file of ['features.js','observation.js','observation-ui.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../extension',file),'utf8'),context);
 context.NavegaObservation.attach(root,host,{signal:controller.signal,isPicking:()=>picking});
 const section=root.nodes.body.child,get=id=>section.getElementById(id),event=(own=false)=>({isTrusted:true,composedPath:()=>own?[host]:[],get data(){throw Error('Sensitive input read');},get value(){throw Error('Sensitive value read');},get key(){throw Error('Key read');}});
 document.emit('input',event());time=1000;get('obs-start').emit('click');assert.equal(interval,null);

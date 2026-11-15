@@ -1,7 +1,9 @@
 'use strict';
-importScripts('observation.js');
-// Only browser-session memory; no local/sync storage and no page contents.
+importScripts('scripts.js', 'features.js', 'observation.js', 'profile.js');
+// Measurement: browser-session memory only. Profile: local storage, only after explicit consent.
+// Neither contains page contents, URLs, field values or health data.
 const keyFor = tabId => 'observation:'+tabId;
+const PROFILE_KEY = 'navega-profile';
 let queue = Promise.resolve();
 function serial(task) {
   const result = queue.then(task);
@@ -12,12 +14,24 @@ function originOf(url) {
   try { const parsed = new URL(url); return /^https?:$/.test(parsed.protocol) ? parsed.origin : null; }
   catch { return null; }
 }
+function trusted(sender) {
+  return sender.id === chrome.runtime.id && !!sender.tab && sender.frameId === 0 && !!sender.documentId &&
+    (!sender.documentLifecycle || sender.documentLifecycle === 'active') && !!originOf(sender.url);
+}
+async function profileMessage(message) {
+  const stored = (await chrome.storage.local.get(PROFILE_KEY))[PROFILE_KEY];
+  if (message.action === 'load') return {ok:true, profile: stored && NavegaProfile.valid(stored) ? stored : null};
+  if (message.action === 'erase') { await chrome.storage.local.remove(PROFILE_KEY); return {ok:true}; }
+  // Creating the profile requires consent; later saves only update an existing one.
+  if (message.action === 'save' && NavegaProfile.valid(message.profile) && (stored || message.consent === true)) {
+    await chrome.storage.local.set({[PROFILE_KEY]: message.profile});
+    return {ok:true};
+  }
+  return {ok:false};
+}
 async function message(message, sender) {
-  if (sender.id !== chrome.runtime.id || !sender.tab || sender.frameId !== 0 || !sender.documentId) return {ok:false};
+  if (!trusted(sender)) return {ok:false};
   const key = keyFor(sender.tab.id), origin = originOf(sender.url);
-  if (!origin) return {ok:false};
-  // Reject a delayed message from a document that is no longer active.
-  if (sender.documentLifecycle && sender.documentLifecycle !== 'active') return {ok:false};
   const tab = await chrome.tabs.get(sender.tab.id);
   if (originOf(tab.url) !== origin) return {ok:false};
   let record = (await chrome.storage.session.get(key))[key];
@@ -44,6 +58,11 @@ async function message(message, sender) {
   return {ok:false};
 }
 chrome.runtime.onMessage.addListener((data, sender, reply) => {
+  if (data?.channel === 'navega-profile') {
+    if (!trusted(sender)) { reply({ok:false}); return; }
+    serial(() => profileMessage(data)).then(reply, () => reply({ok:false}));
+    return true;
+  }
   if (data?.channel !== 'navega-observation') return;
   serial(() => message(data, sender)).then(reply, () => reply({ok:false}));
   return true;
@@ -59,7 +78,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     }
     return change.status === 'complete';
   }).then(inject => {
-    if (inject) return chrome.scripting.executeScript({target:{tabId},files:['observation.js','observation-ui.js','content.js']});
+    if (inject) return chrome.scripting.executeScript({target:{tabId},files:NAVEGA_SCRIPTS});
   }).catch(() => { /* A restricted or closed tab cannot receive scripts. */ });
 });
 chrome.tabs.onRemoved.addListener(tabId => { serial(() => chrome.storage.session.remove(keyFor(tabId))); });

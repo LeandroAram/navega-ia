@@ -24,7 +24,7 @@ function page(){
    return {ok:true};
  }}};
  const context=vm.createContext({chrome,document,window,performance:{now:()=>time},setInterval:fn=>(interval=fn,1),clearInterval:()=>interval=null,setTimeout:fn=>fn(),Blob,URL});
- for(const file of ['observation.js','observation-ui.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../extension',file),'utf8'),context);
+ for(const file of ['features.js','observation.js','observation-ui.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../extension',file),'utf8'),context);
  context.NavegaObservation.attach(root,host,{signal:controller.signal,isPicking:()=>false});
  return {document,window,controller,get:id=>root.nodes.body.child.getElementById(id)};
 }

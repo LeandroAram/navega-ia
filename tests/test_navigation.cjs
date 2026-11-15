@@ -16,7 +16,7 @@ function boot() {
     tabs:{get:async id=>tabs.get(id),onUpdated:{addListener:fn=>listeners.update=fn},onRemoved:{addListener:fn=>listeners.remove=fn}},
     scripting:{executeScript:async args=>injections.push(args)}
   };
-  const context=vm.createContext({chrome,URL,Promise,performance,importScripts(){},NavegaObservation:require('../extension/observation.js')});
+  const context=vm.createContext({chrome,URL,Promise,performance,importScripts(){},NAVEGA_SCRIPTS:['content.js'],NavegaProfile:require('../extension/profile.js'),NavegaObservation:require('../extension/observation.js')});
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../extension/background.js'),'utf8'),context);
 }
 const sender=(documentId='doc1',url=tabs.get(7).url)=>({id:'test',tab:{id:7},frameId:0,documentId,url,documentLifecycle:'active'});
