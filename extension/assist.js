@@ -143,11 +143,13 @@
     body.prepend(box);
     const get = id => box.querySelector('#' + id);
     function profileRequest(action, extra = {}) { return chrome.runtime.sendMessage({channel: 'navega-profile', action, ...extra}); }
-    function persist() {
-      renderProfile();
-      if (stored && connected) profileRequest('save', {profile}).then(r => { if (!r?.ok) get('p-summary').textContent = 'No se pudo guardar el perfil.'; }, () => {});
+    function adopt(r) { if (r?.ok && Profile.valid(r.profile)) { profile = r.profile; return true; } return false; }
+    function update(event) {
+      profile = Profile.apply(profile, event); renderProfile();
+      if (stored && connected) profileRequest('apply', {event}).then(r => {
+        if (adopt(r)) renderProfile(); else get('p-summary').textContent = 'No se pudo guardar el perfil.';
+      }, () => {});
     }
-    function update(event) { profile = Profile.apply(profile, event); persist(); }
     function renderProfile() {
       get('p-consent').checked = stored;
       get('p-offers').value = profile.preferences.offers;
@@ -173,7 +175,7 @@
     function adapt(key, value, help) {
       if (suspended) {
         suspended = false;
-        for (const k of ['text_scale', 'contrast', 'large_controls', 'spacing', 'reduce_motion']) profile = Profile.apply(profile, {type: 'preference', key: k, value: Profile.empty().preferences[k]});
+        for (const k of ['text_scale', 'contrast', 'large_controls', 'spacing', 'reduce_motion']) update({type: 'preference', key: k, value: Profile.empty().preferences[k]});
       }
       update({type: 'preference', key, value});
       if (help && value && value !== 1) used(help);
@@ -315,7 +317,7 @@
     get('p-consent').addEventListener('change', e => {
       stored = e.target.checked;
       if (!connected) { renderProfile(); return; }
-      if (stored) profileRequest('save', {profile, consent: true}).then(r => { stored = !!r?.ok; renderProfile(); }, () => { stored = false; renderProfile(); });
+      if (stored) profileRequest('save', {profile, consent: true}).then(r => { stored = adopt(r); paintAdaptations(); renderProfile(); }, () => { stored = false; renderProfile(); });
       else profileRequest('erase').then(() => { renderProfile(); status('Perfil borrado del navegador. Se usa solo en esta página.'); });
     }, {signal});
     get('p-erase').addEventListener('click', () => {

@@ -22,10 +22,18 @@ async function profileMessage(message) {
   const stored = (await chrome.storage.local.get(PROFILE_KEY))[PROFILE_KEY];
   if (message.action === 'load') return {ok:true, profile: stored && NavegaProfile.valid(stored) ? stored : null};
   if (message.action === 'erase') { await chrome.storage.local.remove(PROFILE_KEY); return {ok:true}; }
-  // Creating the profile requires consent; later saves only update an existing one.
-  if (message.action === 'save' && NavegaProfile.valid(message.profile) && (stored || message.consent === true)) {
+  const current = stored && NavegaProfile.valid(stored) ? stored : null;
+  // Creating the profile requires consent. An existing profile is never replaced by a tab's copy:
+  // tabs send single events, applied here in order, so changes made in other tabs are kept.
+  if (message.action === 'save' && message.consent === true && NavegaProfile.valid(message.profile)) {
+    if (current) return {ok:true, profile: current};
     await chrome.storage.local.set({[PROFILE_KEY]: message.profile});
-    return {ok:true};
+    return {ok:true, profile: message.profile};
+  }
+  if (message.action === 'apply' && current && message.event && typeof message.event === 'object') {
+    const next = NavegaProfile.apply(current, message.event);
+    if (next !== current) await chrome.storage.local.set({[PROFILE_KEY]: next});
+    return {ok:true, profile: next};
   }
   return {ok:false};
 }

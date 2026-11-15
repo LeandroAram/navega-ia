@@ -3,13 +3,18 @@ const fs = require('node:fs'), vm = require('node:vm'), path = require('node:pat
 const {createTracker} = require('../extension/observation.js');
 const data = {}, tabs = new Map([[7,{url:'https://example.org/start'}]]), injections=[];
 let alive=false;
+const local={};
 let listeners;
 const clone = value => JSON.parse(JSON.stringify(value));
 function boot() {
   listeners = {};
   const chrome = {
     runtime:{id:'test',onMessage:{addListener:fn=>listeners.message=fn}},
-    storage:{session:{
+    storage:{local:{
+      get:async key=>local[key]?{[key]:clone(local[key])}:{},
+      set:async value=>Object.assign(local,clone(value)),
+      remove:async key=>{delete local[key];}
+    },session:{
       get:async key=>data[key]?{[key]:clone(data[key])}:{},
       set:async value=>Object.assign(data,clone(value)),
       remove:async key=>{delete data[key];}
@@ -55,5 +60,17 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
   await send('erase',{},sender('doc3'));assert.equal(Object.keys(data).length,0);
   await send('start',{consent:true,snapshot:tracker.snapshot()},sender('doc3'));
   listeners.remove(7);await flush();assert.equal(Object.keys(data).length,0);
+  const Profile=require('../extension/profile.js'),profileSend=(action,extra={})=>new Promise(resolve=>listeners.message({channel:'navega-profile',action,...extra},sender('doc3'),resolve));
+  assert.equal((await profileSend('apply',{event:{type:'offer_shown'}})).ok,false);
+  const tabA=Profile.empty(),tabB=Profile.empty();
+  assert.equal((await profileSend('save',{profile:tabA,consent:true})).ok,true);
+  await profileSend('apply',{event:{type:'preference',key:'contrast',value:true}});
+  // A second tab with a stale copy can neither overwrite the profile nor lose the first tab's change.
+  const joined=await profileSend('save',{profile:tabB,consent:true});assert.equal(joined.profile.preferences.contrast,true);
+  await profileSend('apply',{event:{type:'offer_rejected'}});
+  const saved=local['navega-profile'];assert.equal(saved.preferences.contrast,true);assert.equal(saved.offers.rejected,1);
+  assert.equal((await profileSend('save',{profile:{...tabB,diagnosis:'x'},consent:true})).ok,false);
+  await profileSend('erase');assert.equal(local['navega-profile'],undefined);
+  console.log('PASS: profile events from several tabs merged in order, stale copies never overwrite, consent required, erase.');
   console.log('PASS: consent, worker restart, same-origin reinjection, totals and pause restored, stale writes rejected, privacy schema, cross-origin stop, tab close and erase.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
