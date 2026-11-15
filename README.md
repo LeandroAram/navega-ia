@@ -1,90 +1,78 @@
 # NAVEGA-IA
 
-Proyecto de asistencia adaptativa durante el uso de servicios digitales reales: turnos médicos, trámites y otros sitios compatibles. NAVEGA-Lab es un laboratorio de evaluación; no sustituye el objetivo de asistencia externa.
+**Asistente inteligente de accesibilidad adaptativa que acompaña a las personas mientras usan páginas web reales compatibles.** No es una página de turnos ni un simulador: la finalidad es facilitar la autonomía digital, no reemplazar a la persona. NAVEGA-IA nunca completa formularios, nunca pulsa ni envía nada por la persona, no ingresa credenciales y no confirma trámites.
 
-La [tabla de correspondencia con el TEFI](docs/CORRESPONDENCIA_TEFI.md) relaciona el anteproyecto con los cambios acordados, la evidencia actual y los pendientes. Incluye la observación voluntaria implementada y los pendientes de investigación.
+Versión actual: **0.3.0 (prueba de desarrollo)**. Lo que sigue describe solo lo implementado y probado técnicamente; lo que no fue validado con personas se indica como tal.
 
-## Incremento 0.2.1 — medición voluntaria y continuidad entre secciones
+## Qué hace hoy (extensión Chrome/Chromium, Manifest V3)
 
-Al aceptar **Medir una sesión de prueba**, se registran tiempo activo, intervalos sin interacción y cantidades de clics, ediciones y grupos de desplazamientos. Se suspenden los tiempos al usar el panel, elegir un control, ocultar la pestaña o quitarle el foco. Una espera no se interpreta como dificultad. Se puede pausar, borrar y descargar un resumen JSON, validable con `python python/validate_observation.py <archivo.json>`.
+Se activa con un clic en el ícono, sobre la pestaña actual (`activeTab`): no se ejecuta en ningún sitio que la persona no haya abierto ella misma con la extensión.
 
-Se corrigió el reinicio que el usuario detectó al navegar: una sesión iniciada continúa en la misma pestaña y el mismo origen (protocolo, dominio y puerto). El panel vuelve a abrirse al terminar de cargar la sección; conserva contadores, tiempos acumulados y pausa manual. El intervalo actual comienza de nuevo; la carga no se contabiliza. Las adaptaciones manuales de controles pertenecen a cada documento y no se trasladan a otros botones.
+| Ayuda | Cómo funciona | Reversible |
+|---|---|---|
+| **Qué hay en esta pantalla** | Lista título, secciones (encabezados), cantidad de enlaces/botones/campos y los botones con nombre; cada elemento se puede resaltar. | Sí |
+| **Buscar en la página** | Busca por nombre accesible entre encabezados, enlaces, botones, campos y grupos de opciones; resalta y lleva al elemento. | Sí |
+| **Guía del formulario** | Recorre los campos uno a uno indicando qué pide cada uno y si es obligatorio. Avisa cuando un campo es sensible (contraseña, tarjeta) y que debe completarlo la persona. **No escribe ni envía.** | Sí |
+| **Leer en voz alta** | `speechSynthesis` del navegador, si está disponible. | Sí |
+| **Adaptaciones** | Texto grande, alto contraste, controles grandes, más espaciado y menos movimiento. | Sí, con "Restaurar" |
+| **Oferta automática** | Si el modelo local estima dificultad sostenida, el panel ofrece ayuda con *Aceptar*, *Ahora no* y *No ofrecer en esta pestaña*. | — |
+| **Pedido manual** | El botón "Necesito ayuda" está siempre disponible, haya o no oferta. | — |
+| **Selección de elementos** | Modo de selección con teclado o puntero para destacar un control (heredado de 0.1). | Sí |
 
-La extensión usa `storage.session`, en memoria temporal del navegador, y el permiso `storage`. Conserva únicamente el resumen numérico, el origen sin rutas ni búsquedas y los identificadores técnicos de pestaña/documento. No usa almacenamiento del sitio, sincronización ni servidores. Cerrar la ayuda, borrar la medición, cerrar la pestaña o salir a otro origen elimina la sesión. Reiniciar el navegador o recargar/desactivar la extensión también borra esa memoria. Una pestaña nueva no hereda la sesión. Los sitios que abren WhatsApp u otra aplicación quedan fuera.
+### Medición voluntaria (solo con consentimiento explícito)
+Señales numéricas y estructurales, nunca contenido: clics, **clics repetidos** sobre el mismo control, **clics sin efecto visible**, ediciones (sin el texto), grupos de scroll e **inversiones de dirección**, **retrocesos** (`popstate`), **cambios y vueltas de sección** (incluye rutas SPA y fragmentos, identificadas con hash salado sin guardar la ruta), **errores de validación** (`invalid`/`aria-invalid`), cambios de foco y pausas largas. La medición **se pausa sola** en campos de contraseña, códigos de un solo uso, tarjetas y similares, y cuando la pestaña no está visible. Continúa entre páginas del mismo origen y se borra al cambiar de sitio, cerrar la pestaña o pulsar "Borrar".
 
-Se guarda un punto de recuperación cada segundo y al interactuar, pausar o abandonar la página. Un cierre abrupto puede perder datos posteriores al último guardado completado; no es un registro infalible. No se conserva un historial de páginas. La exportación no incluye el origen web y no es un dataset etiquetado para entrenar.
+### Modelo de ML local
+`extension/model.js` es un modelo exportado desde `ml/` (regresión logística seleccionada frente a clase mayoritaria y árboles de decisión). La inferencia corre **dentro del navegador**, sin servidor. La política exige al menos 15 s de ventana, al menos dos indicadores distintos y 90 s entre ofertas. **El modelo fue entrenado solo con datos sintéticos** (`synthetic_only: true`): sirve para probar la integración, no demuestra eficacia con personas. Ver [docs/ML.md](docs/ML.md).
 
-**Actualizar y comprobar en Edge:**
+### Perfil funcional (opcional, con consentimiento)
+Guarda en `chrome.storage.local` preferencias no clínicas (adaptaciones que la persona activa), cuántas veces se ofreció, aceptó o se marcó como útil cada ayuda, y un ajuste de sensibilidad de las ofertas. Con eso ordena qué ayudas sugerir primero y ajusta el umbral (−0,10 a +0,20). Se puede ver, exportar en JSON y borrar desde el panel. No contiene diagnósticos, condiciones de salud, contenido de páginas ni sitios visitados.
 
-1. En `edge://extensions`, pulsar **Volver a cargar** y comprobar versión **0.2.1**.
-2. Recargar la página del servicio y activar NAVEGA-IA. Aceptar e iniciar una nueva medición.
-3. Hacer clic fuera del panel, esperar unos segundos y navegar con un enlace normal a otra sección del mismo sitio. No activar **Elegir un control** para esta prueba de navegación.
-4. Comprobar que el panel reaparece y que el tiempo acumulado y los contadores continúan. La selección manual de un control es una acción diferente.
-5. Repetir con la medición pausada; debe seguir pausada. Comprobar recarga y Atrás/Adelante.
-6. Detener y borrar; recargar y comprobar que no se inicia ninguna medición. No enviar trámites durante esta comprobación.
+### Compatibilidad
+Probada técnicamente en Chrome for Testing 156 sobre: argentina.gob.ar, la demo de accesibilidad de W3C (BAD), el formulario público de httpbin.org y Wikipedia en español (sin enviar ni escribir nada). No se afirma compatibilidad universal. Las páginas `chrome://`, la Chrome Web Store, visores PDF y sitios que bloquean scripts de extensiones no son compatibles; el panel lo explica cuando no puede intervenir. Hospital Virtual Jujuy no respondió desde el entorno de pruebas y **no** fue probado.
 
-Validación automatizada: pruebas de ayudas manuales, observación, interfaz y continuidad con dobles del navegador; 10 pruebas Python. Se comprueban consentimiento, exclusión del contenido de campos, restauración, pausa, reinicio del trabajador de la extensión, rechazo de mensajes de documentos anteriores, límite entre sitios y borrado. Pendiente: verificar esta corrección instalada en Edge. No se presenta como prueba de compatibilidad general o de eficacia.
+## Estructura
 
-## Incremento 0.1.2 — panel compacto y cambio de lado
-
-El panel reduce textos repetidos y coloca las instrucciones completas en **Cómo usar y privacidad**. La cabecera mantiene **Mover a izquierda/derecha** y **Minimizar**. El área de contenido tiene desplazamiento independiente y el cierre queda fuera de esa área. Los controles conservan un mínimo de 44 píxeles de altura.
-
-El cambio de lado conserva la selección; minimizar cancela la búsqueda de un control, conservando las adaptaciones hasta restaurarlas. Se comprobaron estos estados mediante las pruebas de lógica. El usuario mostró el panel actualizado en Edge y confirmó el cambio de lado y minimizar/mostrar. Esta comprobación es de funcionamiento, no de eficacia ni compatibilidad general.
-
-Para actualizar: cerrar y restaurar, pulsar **Volver a cargar** en la tarjeta de la extensión, comprobar **0.1.2**, recargar la página y activar la ayuda de nuevo.
-
-## Incremento 0.1.1 — selección más clara
-
-El modo de selección muestra un aviso destacado que pide elegir un control fuera del panel. Un borde punteado anticipa el control al pasar el cursor o enfocarlo con el teclado. Escape, Cancelar, Minimizar y Cerrar limpian la indicación. No se añadieron permisos, transmisión de datos ni decisiones automáticas.
-
-Para actualizar una instalación local: cerrar y restaurar la ayuda en la página, pulsar **Volver a cargar** en la tarjeta de la extensión, recargar la página de prueba y activar NAVEGA-IA de nuevo. La tarjeta debe mostrar 0.1.1.
-
-Pruebas de lógica: `node tests/test_extension.cjs`. Cubren instrucciones, preselección, exclusión del panel y controles deshabilitados, Escape, restauración y eliminación de listeners. Usan un doble de DOM; no sustituyen una prueba visual en Edge.
-
-La versión 0.1.0 fue probada manualmente por el usuario en Edge sobre el enlace Inicio de Hospital Virtual Jujuy: informó selección, ampliación y restauración correctas. En 0.1.1, una captura del usuario mostró el aviso destacado y el borde punteado en Servicios. Es evidencia limitada a esos controles, no validación general de sitios.
-
-## Componentes
-
-- `extension/`: primera prueba de extensión para Chrome/Edge. JavaScript, HTML y CSS permiten actuar sobre controles de la página. Activación manual en la pestaña actual mediante `activeTab`, sin acceso permanente a todos los sitios. Permite seleccionar un control, agrandarlo y restaurarlo. Prueba manual limitada según el registro anterior; compatibilidad general pendiente.
-- `lab/`: laboratorio web, hasta selección de servicio, día y horario ficticios. Guarda eventos solo en memoria; aún no exporta el formato de Python.
-- `python/`: validador inicial de registros numéricos para preparar datos. Python será el componente de preparación, entrenamiento y evaluación. No hay un modelo entrenado ni inferencia conectada todavía.
-- `tests/`: pruebas del contrato de datos y sus restricciones.
-
-## Ejecutar Python
-
-Requiere Python 3.10 o posterior. Este módulo utiliza solo la biblioteca estándar.
-
-```sh
-python python/validate_sessions.py python/example.synthetic.json
-python -m unittest discover -s tests -v
+```
+extension/   Extensión MV3: features.js, model.js, predictor.js, profile.js, observation*.js, assist.js, content.js, background.js, popup.*
+ml/          Pipeline Python: navega_ml/{schema,features,synthetic,train,policy,api}.py y artifacts/{model,report}.json
+lab/         NAVEGA-Lab: laboratorio de práctica y evaluación (no es el producto). Modo investigación con exportación navega-windows.
+python/      Validador de exportaciones de la extensión (esquemas 1 y 2)
+tests/       Pruebas unitarias JS (Node) y Python; tests/e2e: navegador real con la extensión cargada
+docs/        Documentación técnica y académica
 ```
 
-El ejemplo es sintético y no demuestra eficacia. El validador rechaza campos adicionales para impedir que entren textos de formularios, contraseñas o diagnósticos por este contrato. Esto no reemplaza la revisión de privacidad del sistema completo.
+## Uso
 
-## Probar la extensión en computadora
+1. Chrome → `chrome://extensions` → Modo desarrollador → *Cargar descomprimida* → carpeta `extension/`.
+2. Abrir una página compatible → clic en el ícono → *Abrir asistencia en esta página*.
+3. Las ayudas funcionan sin medición. Para la oferta automática: aceptar el consentimiento de medición. Para el perfil: aceptar su consentimiento por separado.
 
-1. Descargar o clonar este repositorio en una carpeta.
-2. Abrir la página de extensiones de Chrome o Edge y habilitar el modo de desarrollador.
-3. Elegir **Cargar descomprimida** y seleccionar `extension/`.
-4. Abrir una página pública de prueba, pulsar NAVEGA-IA y **Activar en esta página**.
-5. Elegir un control y luego agrandarlo. **Cerrar y restaurar** revierte los cambios y elimina los listeners.
+## Pruebas
 
-En esta prueba no completar datos personales ni enviar formularios. El modo de selección intercepta el clic normal, pero no garantiza bloquear acciones de sitios que reaccionen antes a eventos de puntero. No usarlo todavía sobre pagos, envío de solicitudes o botones de confirmación real.
+```bash
+for f in tests/*.cjs; do node "$f"; done                 # unitarias JS
+python3 -m unittest discover -s tests -p 'test_*.py'      # validador + pipeline ML + API
+python3 tests/e2e/run_e2e.py --chrome /ruta/a/chrome      # Chrome real, fixture local + NAVEGA-Lab
+python3 tests/e2e/run_e2e.py --external --chrome ...      # además, sitios públicos (solo lectura)
+cd ml && python3 -m navega_ml.train                       # reentrena y regenera extension/model.js
+```
 
-La extensión no oculta controles, no realiza reservas, no lee valores de campos y no transmite contenido. La medición consentida conserva un resumen temporal y permite continuar entre secciones del mismo origen; sin una sesión iniciada, cambiar de documento exige reactivar la ayuda. Marcos incrustados, controles dentro de Shadow DOM y aplicaciones nativas quedan fuera de esta primera implementación. Un diseño con tamaños rígidos puede necesitar ajustes específicos.
+Requisitos de Python en `ml/requirements.txt` (pandas, numpy, scikit-learn, fastapi; playwright solo para E2E). Detalle y resultados en [docs/PRUEBAS.md](docs/PRUEBAS.md).
 
-## iPhone
+## Documentación
 
-La ruta prevista es Safari Web Extension. Apple permite reutilizar tecnologías web, pero se necesita empaquetado, revisión de compatibilidad y pruebas en Safari/iPhone. Esta carpeta no es una aplicación iOS instalable y no se probó en iPhone. No controla aplicaciones nativas como WhatsApp.
+- [Cambio de alcance](docs/CAMBIO_DE_ALCANCE.md) — de simulador de turnos a asistente sobre sitios reales
+- [Arquitectura web](docs/ARQUITECTURA_WEB.md) — componentes, flujo de datos, perfil adaptativo y accesibilidad
+- [Machine Learning](docs/ML.md) — datos, features, modelos, métricas y límites
+- [Privacidad y seguridad](docs/PRIVACIDAD_Y_SEGURIDAD.md) — datos, consentimiento, amenazas y riesgos
+- [Pruebas y evaluación](docs/PRUEBAS.md) — qué se probó, resultados, limitaciones y mejoras futuras
+- [Android](docs/ANDROID.md) — arquitectura y plan (**no implementado**)
+- [Correspondencia con TEFI](docs/CORRESPONDENCIA_TEFI.md) · [Historial de incrementos](docs/HISTORIAL_INCREMENTOS.md)
 
-## Evidencia y próximos pasos
+## Qué no está hecho
 
-Se inspeccionaron las páginas públicas de Hospital Virtual Jujuy y trámites de EJESA en el navegador: se observaron un selector HTML de hospitales y un enlace con manejador de clic para categorías comerciales. El flujo de salud consultado deriva a WhatsApp. Inspección no equivale a validación de la extensión ni a completar un turno.
-
-1. Validar la extensión instalada en dos servicios reales y comprobar restauración y navegación, sin enviar trámites.
-2. Corregir compatibilidad y evaluar ayudas de orientación y simplificación sin ocultar información necesaria.
-3. Definir consentimiento, variables, etiquetas y exportación compatible con Python.
-4. Comparar modelos en Python con particiones por participante y conectar la inferencia.
-5. Preparar y probar Safari/iPhone; documentar por separado Android y aplicaciones nativas.
-
-Fuentes técnicas: https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts y https://developer.apple.com/documentation/safariservices/safari-web-extensions
+- No hay evaluación con personas: no se sabe todavía si las ofertas llegan en el momento correcto ni si las ayudas resultan útiles.
+- El modelo solo vio datos sintéticos; necesita datos reales de evaluación autorizada (NAVEGA-Lab ya los puede exportar).
+- La aplicación Android no existe; solo hay arquitectura y plan.
+- No está publicada en la Chrome Web Store.

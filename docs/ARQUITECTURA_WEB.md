@@ -1,0 +1,42 @@
+# Arquitectura web (extensión 0.3.0)
+
+## Componentes
+
+```
+popup.html/js ──(activeTab + scripting)──► pestaña: NAVEGA_SCRIPTS (scripts.js)
+  features.js     contrato de ventana de 30 s y 13 features (idéntico a ml/navega_ml/features.py)
+  model.js        modelo exportado por ml/navega_ml/train.py (meta.synthetic_only)
+  predictor.js    probabilidades (logística / árbol / mayoritaria), umbral ajustado por perfil, decide()
+  profile.js      perfil funcional: empty/valid/apply/utility/rank
+  observation.js  tracker de tiempo activo, contadores, secciones saladas, snapshot schema 2 y su validación
+  observation-ui.js  escucha DOM: clics, repetidos, sin efecto, scroll, invalid, popstate, foco, campos sensibles
+  assist.js       mapa de página, búsqueda, guía de formulario, voz, adaptaciones, oferta
+  content.js      panel en Shadow DOM, consentimiento, integración de todo lo anterior
+background.js (service worker)
+  chrome.storage.session  medición por pestaña (se borra al cerrar o cambiar de origen)
+  chrome.storage.local    perfil funcional (solo si hay consentimiento)
+  reinyección en el mismo origen tras navegación completa; no reinyecta si el documento sigue vivo (SPA/fragmento)
+```
+
+## Flujo
+1. La persona abre la asistencia (clic en el ícono). Las ayudas manuales funcionan de inmediato.
+2. Si consiente la medición, `observation-ui.js` registra solo cantidades. Cada segundo `onTick` arma la ventana de 30 s (`rawWindow`), calcula features y llama a `decide()`.
+3. `decide()` ofrece ayuda solo si: ventana ≥ 15 s, ≥ 2 indicadores distintos, pasaron ≥ 90 s desde la última oferta, la oferta no fue desactivada en la pestaña y la probabilidad de necesidad supera el umbral (base del modelo + ajuste del perfil, acotado a 0,35–0,95).
+4. La oferta muestra hasta dos ayudas, ordenadas por el perfil (`rank`) y el contexto (por ejemplo, guía de formulario si hay errores de validación).
+5. Aceptar, rechazar, desactivar y marcar "me sirvió / no me sirvió" actualizan el perfil (si existe) y el ajuste de sensibilidad.
+
+## Perfil adaptativo
+- Contenido: preferencias de adaptación, contadores `offered/accepted/useful/not_useful` por ayuda, `offer_adjust`.
+- Rechazos repetidos suben el umbral (menos ofertas); aceptaciones útiles lo bajan, siempre dentro de −0,10…+0,20.
+- No guarda sitios, URLs, contenido, diagnósticos ni etiquetas clínicas. `valid()` rechaza cualquier campo adicional.
+
+## Accesibilidad del propio panel
+- Shadow DOM aislado, navegable por teclado, encabezado enfocable, `role="status"` para mensajes, `Escape` para cerrar la selección.
+- Botones con texto explícito; adaptaciones con estado y botón "Restaurar".
+- La oferta no roba el foco ni bloquea la página.
+- Lectura con la voz del sistema; si `speechSynthesis` no existe, el panel lo indica.
+
+## Límites técnicos
+- `activeTab` solo da acceso a la pestaña tras el gesto de la persona; páginas `chrome://`, la Web Store y algunos visores no permiten scripts.
+- iframes de otro origen no se analizan.
+- Los nombres accesibles dependen de la calidad del marcado del sitio: un sitio sin etiquetas da resultados pobres.
