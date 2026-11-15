@@ -4,6 +4,7 @@
    "synthetic"
   ],
   "synthetic_only": true,
+  "includes_synthetic": true,
   "seed": 7,
   "participants": 60,
   "windows": 1837,

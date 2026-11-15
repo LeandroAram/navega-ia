@@ -74,6 +74,17 @@ class TrainingTests(unittest.TestCase):
         self.assertEqual({c['type'] for c in self.report['candidates']}, {'majority', 'logistic', 'tree'})
         self.assertGreater(test['f1_macro'], self.report['baseline_test']['f1_macro'])
         self.assertTrue(self.model['meta']['synthetic_only'])
+        self.assertTrue(self.model['meta']['includes_synthetic'])
+
+    def test_mixed_origins_keep_synthetic_provenance(self):
+        lab = synthetic.generate(participants=12, sessions=1, seed=5)
+        lab['origin'] = 'lab'
+        for w in lab['windows']:
+            w['participant'] = 'L' + w['participant']
+        model, _ = train.run([synthetic.generate(participants=12, sessions=1, seed=6), lab], seed=6, folds=3)
+        self.assertEqual(model['meta']['origins'], ['lab', 'synthetic'])
+        self.assertFalse(model['meta']['synthetic_only'])
+        self.assertTrue(model['meta']['includes_synthetic'])
 
     def test_export_matches_sklearn(self):
         model = self.model

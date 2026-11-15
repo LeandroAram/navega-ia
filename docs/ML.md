@@ -37,5 +37,5 @@ bloqueo    7   9  42
 
 ## Próximo paso para que el modelo tenga valor
 1. Sesiones autorizadas en NAVEGA-Lab con etiquetas autoinformadas (exportación ya disponible y probada).
-2. Reentrenar con `python3 -m navega_ml.train --data lab1.json lab2.json ...`; el reporte separa orígenes y marca `synthetic_only: false` solo si no hay sintéticos.
+2. Reentrenar con `python3 -m navega_ml.train --data lab1.json lab2.json ...`; el reporte lista los orígenes en `meta.origins`; `synthetic_only` es `true` solo si todo es sintético e `includes_synthetic` es `true` si hay alguna ventana sintética (un modelo mixto no se presenta como entrenado solo con personas).
 3. Comparar contra la línea de base y revisar falsos avisos antes de reemplazar `extension/model.js`.
