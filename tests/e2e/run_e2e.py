@@ -185,6 +185,8 @@ def fixture_flow(ctx, worker, url, r):
             break
         p.locator('#form-next').click()
     joined = '\n'.join(seen)
+    r.check('form guide follows the form the person was using, not the first one (site search)',
+            '«Nombre»' in seen[0] and 'Buscar en el sitio' not in joined, seen[0])
     r.check('form guide walks fields and warns on sensitive ones', 'Contraseña' in joined and 'vos' in joined.lower(), joined)
     p.locator('#form-prev').click()
     p.locator('#form-go').click()
@@ -251,6 +253,37 @@ def fixture_flow(ctx, worker, url, r):
     page.close()
 
 
+def form_choice_flow(ctx, worker, url, r):
+    page = ctx.new_page()
+    page.goto(url + 'tests/e2e/fixture/index.html')
+    activate(worker, page)
+    p = panel(page)
+    p.locator('#need-help').wait_for()
+    expand(p, '#tools')
+    p.locator('#h-form').click()
+    options = p.locator('#form-choose button')
+    texts = options.all_inner_texts() if p.locator('#form-choose').is_visible() else []
+    r.check('several forms and none in use: the guide asks which one', len(texts) == 2 and 'Buscador' in texts[0]
+            and 'Datos de contacto' in texts[1] and p.locator('#form-out').is_hidden(), texts)
+    options.nth(1).click()
+    step = p.locator('#form-step').inner_text()
+    r.check('the chosen form is guided', '«Nombre»' in step, step)
+    p.locator('#form-next').click()
+    p.locator('#h-form').click()
+    step = p.locator('#form-step').inner_text()
+    r.check('reopening the guide keeps the chosen form and step', 'Paso 2' in step and '«Correo»' in step, step)
+    p.locator('#form-change').click()
+    p.locator('#form-choose button').first.click()
+    step = p.locator('#form-step').inner_text()
+    r.check('the person can switch to another form', 'Buscar en el sitio' in step, step)
+    page.locator('#email').click()
+    p.locator('#h-form').click()
+    step = p.locator('#form-step').inner_text()
+    r.check('after using another form on the page, the guide follows it', '«Nombre»' in step and p.locator('#form-choose').is_hidden(), step)
+    r.check('form guide never submits', page.evaluate('window.__submits') == 0)
+    page.close()
+
+
 def lab_flow(ctx, url, r):
     page = ctx.new_page()
     page.goto(url + 'lab/')
@@ -261,10 +294,16 @@ def lab_flow(ctx, url, r):
     page.locator('#start').click()
     page.locator('#save').click(force=True)
     page.locator('input[name="service"]').first.check()
+    # Answering "¿Cómo te resultó?" takes time; it must not count as delay in the labeled task window.
+    page.locator('#r-duda').hover()
+    time.sleep(4)
     page.locator('#r-duda').click()
     page.locator('#save').click()
     page.locator('#back-service').click()
     page.locator('#save').click()
+    page.locator('#r-fluido').hover()
+    time.sleep(4)
+    page.locator('#r-fluido').click()
     page.locator('#r-fluido').click()
     with page.expect_download() as download:
         page.locator('#r-export').click()
@@ -276,6 +315,12 @@ def lab_flow(ctx, url, r):
     r.check('Lab exports labeled windows in the navega-windows format accepted by the ML pipeline',
             out.returncode == 0 and 'lab 2' in out.stdout, out.stdout + out.stderr)
     data = json.loads(path.read_text(encoding='utf-8'))
+    first, second = (data['windows'] + [{'raw': {}}] * 2)[:2]
+    r.check('Lab: time spent answering is excluded from the labeled window',
+            first['raw'].get('longest_gap_ms', 1e9) < 3000 and second['raw'].get('longest_gap_ms', 1e9) < 3000,
+            [w['raw'] for w in data['windows']])
+    r.check('Lab: the next window starts after the previous answer (no overlap)',
+            second['raw'].get('clicks') == 3 and second['raw'].get('backtracks') == 1, second['raw'])
     r.check('Lab export holds counters and self-reports only (no chosen service, day or time)',
             not any(s in json.dumps(data) for s in ('Atenci', 'Biblioteca', 'Actividades', ':00', '-11-', '-12-')) and data['windows'][0]['raw']['clicks'] > 0,
             json.dumps(data['windows'][0])[:300])
@@ -347,6 +392,7 @@ def main():
                                                     viewport={'width': 1280, 'height': 900})
         worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
         fixture_flow(ctx, worker, url, r)
+        form_choice_flow(ctx, worker, url, r)
         lab_flow(ctx, url, r)
         if args.external:
             for site in EXTERNAL:
