@@ -36,6 +36,6 @@ bloqueo    7   9  42
 **Interpretación honesta:** estos números miden qué tan bien el modelo recupera las reglas con las que se generaron los datos sintéticos. No dicen nada sobre personas reales. Su función es probar que el pipeline, la exportación y la inferencia local funcionan de punta a punta.
 
 ## Próximo paso para que el modelo tenga valor
-1. Sesiones autorizadas en NAVEGA-Lab con etiquetas autoinformadas (exportación ya disponible y probada).
+1. Sesiones autorizadas en NAVEGA-Lab con etiquetas autoinformadas (exportación ya disponible y probada). Cada ventana etiquetada cubre la interacción con la tarea desde la respuesta anterior hasta que la persona pasa a responder; mientras responde, la medición queda suspendida, así ese tiempo no cuenta como pausa ni demora, y las ventanas no se superponen.
 2. Reentrenar con `python3 -m navega_ml.train --data lab1.json lab2.json ...`; el reporte lista los orígenes en `meta.origins`; `synthetic_only` es `true` solo si todo es sintético e `includes_synthetic` es `true` si hay alguna ventana sintética (un modelo mixto no se presenta como entrenado solo con personas).
 3. Comparar contra la línea de base y revisar falsos avisos antes de reemplazar `extension/model.js`.
