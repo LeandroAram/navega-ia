@@ -6,6 +6,7 @@
 <h1>Página de prueba local</h1>
 <p>Fixture técnico para pruebas automáticas. No representa ningún servicio real.</p>
 <nav><a href="#datos">Datos</a> · <a href="#ayuda">Ayuda</a> · <a href="second.html">Otra página</a></nav>
+<form id="buscador" role="search" action="/never-search"><label for="q">Buscar en el sitio</label> <input id="q" name="q" type="search"> <button type="submit">Buscar</button></form>
 <button id="dead" type="button">Continuar (sin efecto)</button>
 <section id="datos"><h2>Datos de contacto</h2>
 <form id="contact" action="/never" method="post">
@@ -19,6 +20,6 @@
 <section id="ayuda"><h2>Ayuda y preguntas frecuentes</h2><p>Contenido de ejemplo.</p></section>
 <script>
 window.__submits = 0;
-document.getElementById('contact').addEventListener('submit', e => { window.__submits++; e.preventDefault(); });
+for (const id of ['contact', 'buscador']) document.getElementById(id).addEventListener('submit', e => { window.__submits++; e.preventDefault(); });
 </script>
 </body></html>

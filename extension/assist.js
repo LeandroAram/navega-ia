@@ -72,10 +72,35 @@
       return {...item, score};
     }).filter(i => i.score && i.name).sort((a, b) => b.score - a.score).slice(0, 8);
   }
-  function formSteps(map, sensitive) {
-    const active = document.activeElement?.closest?.('form');
-    const form = active && visible(active) ? active : [...document.querySelectorAll('form')].find(f => visible(f) && [...f.querySelectorAll(FIELD)].some(visible));
-    const fields = (form ? [...form.querySelectorAll(FIELD)] : map.fields).filter(visible);
+  const fieldsOf = form => [...form.querySelectorAll(FIELD)].filter(visible);
+  const submitOf = form => { const b = [...form.querySelectorAll('button:not([type="button"]):not([type="reset"]),input[type="submit"]')].find(visible); return b ? nameOf(b) || 'Enviar' : null; };
+  function headingFor(form) {
+    const inside = [...form.querySelectorAll('h1,h2,h3,h4,[role="heading"]')].find(visible);
+    if (inside) return textOf(inside);
+    const legend = [...form.querySelectorAll('legend')].find(visible);
+    let before = legend ? textOf(legend) : '';
+    for (const h of document.querySelectorAll('h1,h2,h3,h4,[role="heading"]')) {
+      if (!(h.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+      if (visible(h)) before = textOf(h);
+    }
+    return before;
+  }
+  // Each visible form is a candidate; fields outside any form are one more. Names come from the page structure.
+  function formCandidates() {
+    const list = [...document.querySelectorAll('form')].filter(f => visible(f) && fieldsOf(f).length).map(form => {
+      const fields = fieldsOf(form);
+      const isSearch = form.matches('[role="search"]') || !!form.closest('[role="search"]') || (fields.length === 1 && fields[0].matches('input[type="search"]'));
+      const own = clip(form.getAttribute('aria-label') || (form.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => id && document.getElementById(id)).filter(Boolean).map(textOf).join(' ') || form.getAttribute('title') || '');
+      return {form, search: isSearch, name: own || (isSearch ? labelOf(fields[0]) : headingFor(form)), fields: fields.length, submit: submitOf(form)};
+    });
+    const loose = [...document.querySelectorAll(FIELD)].filter(el => visible(el) && !el.closest('form'));
+    if (loose.length) list.push({form: null, loose, search: false, name: 'campos fuera de un formulario', fields: loose.length, submit: null});
+    return list;
+  }
+  const describeForm = c => `${c.search ? 'Buscador' : 'Formulario'}${c.name ? ` «${c.name}»` : ''} · ${c.fields} campo(s)${c.submit ? ` · botón «${c.submit}»` : ''}`;
+  function formSteps(candidate, sensitive) {
+    const form = candidate.form;
+    const fields = form ? fieldsOf(form) : candidate.loose.filter(visible);
     const seen = new Set();
     const steps = [];
     for (const el of fields) {
@@ -86,11 +111,10 @@
         invalid: el.getAttribute('aria-invalid') === 'true' || (el.willValidate && el.validity && !el.validity.valid && el.matches(':user-invalid')),
         sensitive: sensitive(el)});
     }
-    const submit = form ? [...form.querySelectorAll('button:not([type="button"]):not([type="reset"]),input[type="submit"]')].find(visible) : null;
-    return {steps, submit: submit ? nameOf(submit) || 'Enviar' : null};
+    return {steps, submit: form ? submitOf(form) : null};
   }
 
-  globalThis.NavegaAssist = {pageMap, search, formSteps, nameOf, HELP_LABELS, INDICATOR_TEXT};
+  globalThis.NavegaAssist = {pageMap, search, formCandidates, formSteps, nameOf, HELP_LABELS, INDICATOR_TEXT};
 
   globalThis.NavegaAssist.attach = function (root, host, {signal, observation, status, onChange}) {
     const Profile = globalThis.NavegaProfile, Predictor = globalThis.NavegaPredictor, model = globalThis.NavegaModelData;
@@ -100,7 +124,7 @@
     style.setAttribute('data-navega-own', '');
     document.head.append(style);
     let profile = Profile.empty(), stored = false, lastRaw = null, highlighted = null, steps = null, stepIndex = 0;
-    let offerVisible = false, lastHelp = null, speaking = false, suspended = false;
+    let lastForm = null, guided = null, offerVisible = false, lastHelp = null, speaking = false, suspended = false;
     const connected = typeof chrome !== 'undefined' && !!chrome.runtime?.sendMessage;
     const box = document.createElement('div');
     box.innerHTML = `<div id="offer" class="offer" role="region" aria-label="Sugerencia de ayuda" hidden>
@@ -120,7 +144,8 @@
         <div class="row"><input id="search-q" type="search" autocomplete="off"><button id="h-search">Buscar</button></div>
         <div id="search-out" role="list"></div>
         <button id="h-form">${HELP_LABELS.form_steps}</button>
-        <div id="form-out" hidden><p id="form-step" role="status"></p><div class="row"><button id="form-prev" class="secondary">Anterior</button><button id="form-go">Ir al campo</button><button id="form-next" class="secondary">Siguiente</button></div></div>
+        <div id="form-choose" hidden><p>Hay varios formularios en esta pantalla. ¿Con cuál querés ayuda?</p><div id="form-options" role="list"></div></div>
+        <div id="form-out" hidden><p id="form-which"></p><p id="form-step" role="status"></p><div class="row"><button id="form-prev" class="secondary">Anterior</button><button id="form-go">Ir al campo</button><button id="form-next" class="secondary">Siguiente</button></div><button id="form-change" class="secondary">Elegir otro formulario</button></div>
         <button id="h-read">${HELP_LABELS.read}</button>
         <fieldset><legend>Adaptaciones reversibles</legend>
           <label class="check"><input type="checkbox" id="a-text"> Texto más grande</label>
@@ -242,14 +267,43 @@
       get('form-prev').disabled = stepIndex === 0; get('form-next').disabled = last;
       highlight(step.el, false);
     }
+    // The guide follows the form the person last used on the page; with several and none in use, the person chooses.
+    const sameForm = (a, b) => !!a && !!b && (a.form ? a.form === b.form : !b.form);
+    const inUse = c => c.form ? c.form === lastForm : c.loose.includes(lastForm);
     function startForm() {
-      steps = formSteps(pageMap(), sensitive);
       get('tools').open = true;
-      if (!steps.steps.length) { get('form-out').hidden = true; status('No encontramos campos visibles en esta pantalla.'); return; }
-      stepIndex = Math.max(0, steps.steps.findIndex(s => s.invalid));
-      get('form-out').hidden = false; showStep(); used('form_steps');
-      status('Guía iniciada. NAVEGA-IA no completa ni envía nada.');
+      const candidates = formCandidates();
+      const using = candidates.find(inUse), current = candidates.find(c => sameForm(c, guided));
+      if (using) guideForm(using, sameForm(using, guided));
+      else if (current) guideForm(current, true);
+      else if (candidates.length === 1) guideForm(candidates[0], false);
+      else if (candidates.length) chooseForm(candidates);
+      else { get('form-out').hidden = get('form-choose').hidden = true; status('No encontramos campos visibles en esta pantalla.'); }
     }
+    function chooseForm(candidates) {
+      get('form-out').hidden = true; get('form-choose').hidden = false;
+      list(get('form-options'), candidates.map(c => ({...c, go: () => { lastForm = c.form || c.loose[0]; guideForm(c, false); }})), describeForm);
+      get('form-options').querySelector('button')?.focus();
+      status('Elegí el formulario con el que querés ayuda.');
+    }
+    function guideForm(candidate, keep) {
+      const next = formSteps(candidate, sensitive);
+      get('form-choose').hidden = true;
+      if (!next.steps.length) { get('form-out').hidden = true; status('No encontramos campos visibles en ese formulario.'); return; }
+      stepIndex = keep && steps ? Math.min(stepIndex, next.steps.length - 1) : Math.max(0, next.steps.findIndex(s => s.invalid));
+      guided = candidate; steps = next;
+      get('form-which').textContent = describeForm(candidate);
+      get('form-out').hidden = false; showStep(); used('form_steps');
+      status(`Guía de: ${describeForm(candidate)}. NAVEGA-IA no completa ni envía nada.`);
+    }
+    const trackForm = event => {
+      if (!event.isTrusted || event.composedPath().includes(host)) return;
+      const el = event.target;
+      const form = el?.closest?.('form');
+      if (form) lastForm = form; else if (el?.matches?.(FIELD)) lastForm = el;
+    };
+    document.addEventListener('focusin', trackForm, {capture: true, signal});
+    document.addEventListener('pointerdown', trackForm, {capture: true, signal});
     function read() {
       if (!globalThis.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') { status('Este navegador no ofrece lectura en voz alta aquí.'); return; }
       if (speaking) { speechSynthesis.cancel(); speaking = false; get('h-read').textContent = HELP_LABELS.read; status('Lectura detenida.'); return; }
@@ -304,6 +358,10 @@
     get('h-search').addEventListener('click', runSearch, {signal});
     get('search-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } }, {signal});
     get('h-form').addEventListener('click', startForm, {signal});
+    get('form-change').addEventListener('click', () => {
+      const candidates = formCandidates();
+      if (candidates.length > 1) chooseForm(candidates); else status('En esta pantalla hay un solo formulario.');
+    }, {signal});
     get('form-prev').addEventListener('click', () => { if (stepIndex > 0) { stepIndex--; showStep(); } }, {signal});
     get('form-next').addEventListener('click', () => { if (stepIndex < steps.steps.length - 1) { stepIndex++; showStep(); } }, {signal});
     get('form-go').addEventListener('click', () => { const s = steps?.steps[stepIndex]; if (s) { highlight(s.el, true); status('Campo enfocado. Completalo vos; NAVEGA-IA no escribe por vos.'); } }, {signal});
@@ -345,7 +403,7 @@
       offerVisible: () => offerVisible,
       // Restore page appearance in this page without deleting the saved profile.
       restore() {
-        clearHighlight(); steps = null; get('form-out').hidden = true;
+        clearHighlight(); steps = guided = null; get('form-out').hidden = get('form-choose').hidden = true;
         suspended = true; paintAdaptations();
       }
     };
