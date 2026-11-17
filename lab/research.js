@@ -64,10 +64,12 @@
     byId('r-consent').checked = false; refresh();
   });
   box.addEventListener('pointerenter', () => evaluate(true));
-  // Keyboard answering can continue after the pointer leaves; stay in evaluation while focus is in the panel.
-  box.addEventListener('pointerleave', () => { if (!box.contains(document.activeElement)) evaluate(false); });
+  // A keyboard answer can continue after the pointer leaves the panel; a pointer answer ends when the pointer leaves.
+  let keyboard = false;
+  document.addEventListener('keydown', () => { keyboard = true; }, true);
+  box.addEventListener('pointerleave', () => { if (!(keyboard && box.contains(document.activeElement))) evaluate(false); });
   document.addEventListener('pointerdown', e => {
-    evaluate(own(e));
+    keyboard = false; evaluate(own(e));
     if (!tracker || own(e)) return;
     const control = e.target.closest('button,a,input,label,select');
     if (control?.matches('button:disabled')) tracker.activity('dead_clicks');
