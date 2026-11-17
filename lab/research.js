@@ -45,7 +45,9 @@
   function label(value) {
     if (!tracker) return;
     const w = frozen || taskWindow();
-    if (!w.raw.window_ms) { byId('r-count').textContent = `Ya registraste cómo te fue en esta parte. Seguí con la tarea y respondé de nuevo al terminar otra parte. ${windows.length} ventana(s) registradas.`; return; }
+    // Nothing new in the task since the last answer (a pointer passing by can resume measurement for a few ms).
+    const idle = Object.entries(w.raw).every(([k, v]) => k === 'window_ms' || k === 'longest_gap_ms' || v === 0);
+    if (!w.raw.window_ms || (idle && w.raw.window_ms < 1000)) { byId('r-count').textContent = `Ya registraste cómo te fue en esta parte. Seguí con la tarea y respondé de nuevo al terminar otra parte. ${windows.length} ventana(s) registradas.`; return; }
     windows.push({participant, session, raw: w.raw, label: value, outcome: {}});
     windowStart = w.end; frozen = null;
     count();

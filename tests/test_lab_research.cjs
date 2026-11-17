@@ -32,6 +32,7 @@ time=15000;fire(task,'pointerdown');fire(task,'click');
 time=16000;fire(byId('r-fluido'),'focusin');          // keyboard: focus enters the evaluation
 time=20000;fire(byId('r-fluido'),'click');
 time=21000;fire(byId('r-fluido'),'click');            // a second answer without new activity is not a new window
+box.emit('pointerleave');time=21005;box.emit('pointerenter');fire(byId('r-fluido'),'click');  // pointer jitter: 5 ms, no task activity
 time=22000;fire(task,'pointerdown');fire(task,'click');
 time=23000;fire(byId('r-bloqueo'),'focusin');document.activeElement=byId('r-bloqueo');
 time=24000;box.emit('pointerleave');                 // the pointer leaves while the keyboard answer goes on
@@ -48,7 +49,7 @@ time=34000;fire(byId('r-bloqueo'),'click');
   assert.equal(second.raw.clicks,1,'clicks already labeled are not labeled again');
   assert.equal(second.raw.longest_gap_ms,1000);
   const third=data.windows[2];
-  assert.equal(third.raw.window_ms,1000,'keyboard answering after the pointer leaves is not task time');
+  assert.equal(third.raw.window_ms,1005,'keyboard answering after the pointer leaves is not task time');
   assert.equal(third.raw.longest_gap_ms,1000);
   console.log('PASS: Lab self-report time excluded from the labeled window, windows do not overlap, one label per window.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
