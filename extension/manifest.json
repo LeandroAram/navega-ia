@@ -1,10 +1,19 @@
 {
   "manifest_version": 3,
   "name": "NAVEGA-IA · Asistencia en páginas",
-  "version": "0.2.1",
-  "description": "Ayudas manuales reversibles y medición voluntaria de interacciones. Prueba de desarrollo, sin modelo de IA todavía.",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "version": "0.3.0",
+  "description": "Asistente de accesibilidad en páginas compatibles: ayudas contextuales reversibles, medición voluntaria y modelo experimental local. Prueba de desarrollo.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
   "minimum_chrome_version": "106",
-  "background": {"service_worker": "background.js"},
-  "action": {"default_popup": "popup.html", "default_title": "Abrir asistencia NAVEGA-IA"}
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Abrir asistencia NAVEGA-IA"
+  }
 }

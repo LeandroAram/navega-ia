@@ -1,18 +1,20 @@
 (() => {
   'use strict';
-  const key = '__navegaAssistV01';
+  const key = '__navegaAssistV03';
   if (globalThis[key]) { globalThis[key].open(); return; }
   if (!document.body) return;
   const originalFocus = document.activeElement;
   const attribute = 'data-navega-' + crypto.randomUUID().replaceAll('-', '');
   const host = document.createElement('div');
+  host.setAttribute('data-navega-own', '');
   host.style.cssText = 'all:initial!important;position:fixed!important;right:12px!important;bottom:12px!important;z-index:2147483647!important;max-width:calc(100vw - 24px)!important;';
   const root = host.attachShadow({mode: 'open'});
   root.innerHTML = `<style>
-    :host{color-scheme:light}*{box-sizing:border-box}.panel{width:300px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;background:#f7faf4;color:#173e34;border:2px solid #12574c;border-radius:14px;box-shadow:0 5px 24px #0003;font:16px/1.4 system-ui}.toolbar{padding:12px;background:#f7faf4;position:sticky;top:0;z-index:1;border-bottom:1px solid #d4dfd4}h2{font-size:19px;margin:0 0 6px}.toolbar-actions{display:flex;gap:8px}.toolbar-actions button{flex:1;width:auto;margin:0;font-size:14px}#body{padding:0 12px 12px;max-height:46vh;overflow:auto;overscroll-behavior:contain}p{margin:8px 0;font-size:14px}button{display:block;width:100%;min-height:44px;padding:9px;margin:7px 0;background:#12574c;color:white;border:1px solid #12574c;border-radius:8px;font:inherit;cursor:pointer}button.secondary{background:white;color:#12574c}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,summary:focus-visible{outline:3px solid #af5400;outline-offset:2px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;text-decoration:underline}details p{font-size:13px}.observation-consent{display:flex;gap:8px;font-size:14px;padding:8px 0}.observation-consent input{width:22px;height:22px;flex:none}dl{font-size:14px}dt{margin-top:6px}dd{margin:0;font-weight:650}.footer{padding:0 12px 10px;border-top:1px solid #d4dfd4}.footer button{margin-bottom:0}[hidden]{display:none!important}@media(max-height:480px){#body{max-height:30vh}}
-    </style><section class="panel" aria-label="Asistencia NAVEGA-IA"><div class="toolbar"><h2 tabindex="-1">NAVEGA-IA</h2><div class="toolbar-actions"><button id="move" class="secondary">Mover a izquierda</button><button id="fold" class="secondary" aria-expanded="true" aria-controls="body">Minimizar</button></div></div><div id="body"><button id="pick">Elegir un control</button><button id="grow" disabled>Agrandar control elegido</button><button id="restore" class="secondary" disabled>Restaurar cambios</button><p id="status" role="status">Elegí un control de la página para adaptarlo.</p><details><summary>Cómo usar y privacidad</summary><p>Ayuda manual, todavía sin IA. Elegí un botón, enlace, campo o lista fuera del panel. El primer clic selecciona el control.</p><p>Con teclado: Tab hasta el control y Enter. Escape cancela. En pantalla táctil, tocá el control.</p><p>La medición es opcional y requiere aceptación. Conserva contadores, tiempos y el origen del sitio en memoria temporal para continuar entre secciones; podés descargar el resumen numérico o borrar la sesión. No se envían formularios ni datos a servidores.</p></details></div><div class="footer" id="footer"><button id="close" class="secondary">Cerrar y restaurar</button></div></section>`;
+    :host{color-scheme:light}*{box-sizing:border-box}.panel{width:300px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;background:#f7faf4;color:#173e34;border:2px solid #12574c;border-radius:14px;box-shadow:0 5px 24px #0003;font:16px/1.4 system-ui}.toolbar{padding:12px;background:#f7faf4;position:sticky;top:0;z-index:1;border-bottom:1px solid #d4dfd4}h2{font-size:19px;margin:0 0 6px}.toolbar-actions{display:flex;gap:8px}.toolbar-actions button{flex:1;width:auto;margin:0;font-size:14px}#body{padding:0 12px 12px;max-height:46vh;overflow:auto;overscroll-behavior:contain}p{margin:8px 0;font-size:14px}button{display:block;width:100%;min-height:44px;padding:9px;margin:7px 0;background:#12574c;color:white;border:1px solid #12574c;border-radius:8px;font:inherit;cursor:pointer}button.secondary{background:white;color:#12574c}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,summary:focus-visible{outline:3px solid #af5400;outline-offset:2px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;text-decoration:underline}details p{font-size:13px}.observation-consent{display:flex;gap:8px;font-size:14px;padding:8px 0}.observation-consent input{width:22px;height:22px;flex:none}dl{font-size:14px}dt{margin-top:6px}dd{margin:0;font-weight:650}.footer{padding:0 12px 10px;border-top:1px solid #d4dfd4}.footer button{margin-bottom:0}[hidden]{display:none!important}@media(max-height:480px){#body{max-height:30vh}}.offer{border:2px solid #925000;background:#fff6dd;border-radius:10px;padding:4px 10px;margin:10px 0}.feedback{border:1px solid #12574c;border-radius:10px;padding:2px 10px;margin:8px 0}.row{display:flex;gap:6px;align-items:center}.row>*{flex:1}.row input{flex:2}input[type=search],select{width:100%;min-height:44px;font:inherit;font-size:15px;padding:6px;border:2px solid #12574c;border-radius:8px;background:white;color:#173e34}.field-label{display:block;font-size:14px;margin-top:10px}.check{display:flex;gap:8px;align-items:center;font-size:15px;min-height:40px}.check input{width:22px;height:22px;flex:none}fieldset{border:1px solid #d4dfd4;border-radius:8px;margin:8px 0;padding:4px 8px}legend{font-size:14px;font-weight:650}button.item{text-align:left;font-size:14px;min-height:40px;margin:4px 0}
+    </style><section class="panel" aria-label="Asistencia NAVEGA-IA"><div class="toolbar"><h2 tabindex="-1">NAVEGA-IA</h2><div class="toolbar-actions"><button id="move" class="secondary">Mover a izquierda</button><button id="fold" class="secondary" aria-expanded="true" aria-controls="body">Minimizar</button></div></div><div id="body"><button id="pick">Elegir un control</button><button id="grow" disabled>Agrandar control elegido</button><button id="restore" class="secondary">Restaurar cambios</button><p id="status" role="status">Pedí ayuda o elegí un control de la página para adaptarlo.</p><details><summary>Cómo usar y privacidad</summary><p>«Necesito ayuda» muestra ayudas para la pantalla actual: resumen, búsqueda, guía de formularios, lectura en voz alta y adaptaciones reversibles. NAVEGA-IA nunca completa, activa ni envía nada por vos.</p><p>Para agrandar un control: «Elegir un control», luego un botón, enlace, campo o lista fuera del panel. El primer clic selecciona el control.</p><p>Con teclado: Tab hasta el control y Enter. Escape cancela. En pantalla táctil, tocá el control.</p><p>La medición es opcional y requiere aceptación. Con ella, un modelo experimental local puede sugerir ayuda; no es un diagnóstico. El perfil de ayudas se guarda solo si lo aceptás. No se envían formularios ni datos a servidores. Algunos sitios, marcos incrustados o páginas internas del navegador no permiten estas ayudas.</p></details></div><div class="footer" id="footer"><button id="close" class="secondary">Cerrar y restaurar</button></div></section>`;
   const get = id => root.getElementById(id);
   const sheet = document.createElement('style');
+  sheet.setAttribute('data-navega-own', '');
   document.head.append(sheet); document.body.append(host);
   const instruction = document.createElement('p');
   instruction.setAttribute('role', 'status');
@@ -22,19 +24,19 @@
   get('body').prepend(instruction);
   const preview = document.createElement('div');
   preview.setAttribute('aria-hidden', 'true');
+  preview.setAttribute('data-navega-own', '');
   preview.style.cssText = 'all:initial!important;position:fixed!important;pointer-events:none!important;z-index:2147483646!important;border:3px dashed #ad5100!important;border-radius:5px!important;box-sizing:border-box!important;';
   preview.hidden = true;
   preview.style.setProperty('display', 'none', 'important');
   document.body.append(preview);
   let picking = false, selected = null, selectedAttribute = null;
-  let observation = null;
+  let observation = null, assist = null;
   const changed = new Map();
   const abort = new AbortController();
   const selector = 'button,a[href],a[onclick],input:not([type="hidden"]),select,textarea,[role="button"],[role="link"],[role="combobox"]';
   function status(text) { get('status').textContent = text; }
   function paint() {
     sheet.textContent = [...changed.entries()].map(([el, size]) => `[${attribute}="${size.id}"]{min-height:48px!important;min-width:48px!important;height:auto!important;max-height:none!important;padding:12px!important;font-size:${size.font}px!important;line-height:1.5!important;white-space:normal!important;${size.inline ? 'display:inline-flex!important;align-items:center!important;' : ''}}`).join('\n') + (selected ? `[${attribute}-selected]{outline:3px solid #ad5100!important;outline-offset:4px!important;}` : '');
-    get('restore').disabled = changed.size === 0 && !selected;
   }
   function unselect() {
     if (selected) { if (selectedAttribute === null) selected.removeAttribute(attribute+'-selected'); else selected.setAttribute(attribute+'-selected', selectedAttribute); }
@@ -95,7 +97,7 @@
     }
     paint(); status('Control agrandado. Podés usarlo o restaurar los cambios.');
   });
-  get('restore').addEventListener('click', () => {cancelPick();restore();});
+  get('restore').addEventListener('click', () => {cancelPick();restore();assist?.restore();status('Se restauraron los controles y las adaptaciones de esta página.');});
   let leftSide = false;
   get('move').addEventListener('click', () => {
     leftSide = !leftSide;
@@ -104,9 +106,13 @@
     get('move').textContent = leftSide ? 'Mover a derecha' : 'Mover a izquierda';
     clearPreview();
   });
-  get('fold').addEventListener('click', () => {const open=get('fold').getAttribute('aria-expanded')==='true';get('body').hidden=open;get('footer').hidden=open;get('fold').setAttribute('aria-expanded',String(!open));get('fold').textContent=open?'Mostrar panel':'Minimizar';cancelPick();status('Selección pausada. Podés elegir otro control.');});
+  get('fold').addEventListener('click', () => {const open=get('fold').getAttribute('aria-expanded')==='true';get('body').hidden=open;get('footer').hidden=open;get('fold').setAttribute('aria-expanded',String(!open));get('fold').textContent=open?'Mostrar panel':'Minimizar';get('fold').removeAttribute('data-alert');cancelPick();status('Selección pausada. Podés elegir otro control.');});
   get('close').addEventListener('click', () => {cancelPick();restore();abort.abort();preview.remove();host.remove();sheet.remove();delete globalThis[key];if(originalFocus?.isConnected)originalFocus.focus();});
   globalThis[key] = {open(){get('body').hidden=false;get('footer').hidden=false;get('fold').setAttribute('aria-expanded','true');get('fold').textContent='Minimizar';root.querySelector('h2').focus();}};
-  observation = globalThis.NavegaObservation.attach(root, host, {signal: abort.signal, isPicking: () => picking});
+  observation = globalThis.NavegaObservation.attach(root, host, {signal: abort.signal, isPicking: () => picking, onTick: (raw, state) => assist?.consider(raw, state)});
+  assist = globalThis.NavegaAssist.attach(root, host, {signal: abort.signal, observation, status, onChange(alert) {
+    if (alert && get('body').hidden) { get('fold').textContent = 'Mostrar panel (hay una sugerencia)'; get('fold').setAttribute('data-alert', ''); }
+  }});
+  get('body').prepend(instruction);
   globalThis[key].open();
 })();

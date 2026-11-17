@@ -14,7 +14,7 @@ time=34000;t.setAvailable(false);time=90000;assert.equal(t.snapshot().active_ms,
 t.pause();t.setAvailable(true);assert.equal(t.snapshot().state,'paused');t.resume();
 t.activity('scroll_groups');time+=100;t.activity('scroll_groups');time+=400;t.activity('scroll_groups');assert.equal(t.snapshot().counts.scroll_groups,2);assert.equal(t.snapshot().current_gap_ms,0);
 const copy=t.snapshot();copy.counts.clicks=900;assert.equal(t.snapshot().counts.clicks,1);
-assert.equal(t.activity('password'),false);assert.deepEqual(Object.keys(t.snapshot().counts),['clicks','edits','scroll_groups']);
+assert.equal(t.activity('password'),false);assert.deepEqual(Object.keys(t.snapshot().counts),require('../extension/features.js').COUNTERS);
 t.erase();assert.equal(t.snapshot(),null);time+=5000;assert.equal(t.activity('clicks'),false);
 t.start(true);assert.equal(t.snapshot().active_ms,0);assert.equal(t.snapshot().counts.clicks,0);
 t.setAvailable(false);time+=2000;t.erase();t.start(true);assert.equal(t.snapshot().state,'background');

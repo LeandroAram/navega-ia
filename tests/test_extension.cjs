@@ -14,7 +14,7 @@ class Element {
   attachShadow(){this.shadow=Object.fromEntries(['body','footer','move','fold','pick','grow','restore','status','close'].map(id=>[id,new Element()]));this.shadow.fold.setAttribute('aria-expanded','true');return {getElementById:id=>this.shadow[id],querySelector:()=>new Element()};}
 }
 const document=new Element();document.head=new Element();document.body=new Element();document.activeElement=new Element();document.createElement=tag=>new Element(tag);
-const window=new Element();const context=vm.createContext({document,window,Element,AbortController,NavegaObservation:{attach:()=>({refresh(){}})},crypto:require('node:crypto').webcrypto,getComputedStyle:()=>({fontSize:'14',display:'inline'})});
+const window=new Element();const context=vm.createContext({document,window,Element,AbortController,NavegaObservation:{attach:()=>({refresh(){}})},NavegaAssist:{attach:()=>({restore(){},consider(){}})},crypto:require('node:crypto').webcrypto,getComputedStyle:()=>({fontSize:'14',display:'inline'})});
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../extension/content.js'),'utf8'),context);
 const [host,preview]=document.body.children, ui=host.shadow, banner=ui.body.children[0];
 const target=new Element('a');target.control=true;
@@ -36,8 +36,8 @@ ui.move.emit('click');assert.equal(host.style.left,'12px');assert.equal(host.sty
 ui.move.emit('click');assert.equal(host.style.left,'auto');assert.equal(host.style.right,'12px');
 ui.fold.emit('click');assert.equal(ui.body.hidden,false);assert.equal(ui.footer.hidden,false);
 ui.pick.emit('click');ui.move.emit('click');assert.equal(ui.pick.getAttribute('aria-pressed'),'true');
-ui.fold.emit('click');context.__navegaAssistV01.open();assert.equal(ui.body.hidden,false);assert.equal(ui.footer.hidden,false);
+ui.fold.emit('click');context.__navegaAssistV03.open();assert.equal(ui.body.hidden,false);assert.equal(ui.footer.hidden,false);
 ui.close.emit('click');assert.equal(host.isConnected,false);assert.equal(preview.isConnected,false);assert.equal(document.head.children[0].isConnected,false);
 document.emit('pointerover',event(target));assert.equal(preview.hidden,true);
-assert.equal(context.__navegaAssistV01,undefined);
+assert.equal(context.__navegaAssistV03,undefined);
 console.log('PASS: instructions, pointer/keyboard preview, panel exclusion, Escape, selection, resizing/restoration, disabled controls, scroll/fold cleanup and listener teardown.');
