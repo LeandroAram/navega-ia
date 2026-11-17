@@ -62,7 +62,8 @@
     byId('r-consent').checked = false; refresh();
   });
   box.addEventListener('pointerenter', () => evaluate(true));
-  box.addEventListener('pointerleave', () => evaluate(false));
+  // Keyboard answering can continue after the pointer leaves; stay in evaluation while focus is in the panel.
+  box.addEventListener('pointerleave', () => { if (!box.contains(document.activeElement)) evaluate(false); });
   document.addEventListener('pointerdown', e => {
     evaluate(own(e));
     if (!tracker || own(e)) return;

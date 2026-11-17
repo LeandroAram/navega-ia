@@ -32,16 +32,23 @@ time=15000;fire(task,'pointerdown');fire(task,'click');
 time=16000;fire(byId('r-fluido'),'focusin');          // keyboard: focus enters the evaluation
 time=20000;fire(byId('r-fluido'),'click');
 time=21000;fire(byId('r-fluido'),'click');            // a second answer without new activity is not a new window
+time=22000;fire(task,'pointerdown');fire(task,'click');
+time=23000;fire(byId('r-bloqueo'),'focusin');document.activeElement=byId('r-bloqueo');
+time=24000;box.emit('pointerleave');                 // the pointer leaves while the keyboard answer goes on
+time=34000;fire(byId('r-bloqueo'),'click');
 (async()=>{
   byId('r-export').emit('click');
   const data=JSON.parse(await exported.text()),[first,second]=data.windows;
   assert.equal(first.raw.window_ms,3000,'answering time is not part of the labeled window');
   assert.equal(first.raw.longest_gap_ms,1000,'answering time is not a delay in the task');
   assert.equal(first.raw.clicks,2);
-  assert.equal(data.windows.length,2,'one label per window of task interaction');
-  assert.deepEqual([first.label,second.label],['duda','fluido']);
+  assert.equal(data.windows.length,3,'one label per window of task interaction');
+  assert.deepEqual(data.windows.map(w=>w.label),['duda','fluido','bloqueo']);
   assert.equal(second.raw.window_ms,2000,'the next window starts after the previous answer');
   assert.equal(second.raw.clicks,1,'clicks already labeled are not labeled again');
   assert.equal(second.raw.longest_gap_ms,1000);
+  const third=data.windows[2];
+  assert.equal(third.raw.window_ms,1000,'keyboard answering after the pointer leaves is not task time');
+  assert.equal(third.raw.longest_gap_ms,1000);
   console.log('PASS: Lab self-report time excluded from the labeled window, windows do not overlap, one label per window.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
