@@ -49,7 +49,8 @@
     const headings = all('h1,h2,h3,[role="heading"]').map(el => ({el, name: textOf(el)})).filter(h => h.name);
     const controls = all(CONTROL);
     const fields = controls.filter(el => el.matches(FIELD));
-    const forms = all('form').filter(f => [...f.querySelectorAll(FIELD)].some(visible));
+    // A form box may have no layout of its own (display: contents); what counts is that its fields are visible.
+    const forms = [...document.querySelectorAll('form')].filter(f => !own(f) && [...f.querySelectorAll(FIELD)].some(visible));
     return {
       title: clip(document.title || '', 120), headings, controls,
       buttons: controls.filter(el => kindOf(el) === 'botón'), links: controls.filter(el => kindOf(el) === 'enlace'),
@@ -87,7 +88,7 @@
   }
   // Each visible form is a candidate; fields outside any form are one more. Names come from the page structure.
   function formCandidates() {
-    const list = [...document.querySelectorAll('form')].filter(f => visible(f) && fieldsOf(f).length).map(form => {
+    const list = [...document.querySelectorAll('form')].filter(f => !own(f) && fieldsOf(f).length).map(form => {
       const fields = fieldsOf(form);
       const isSearch = form.matches('[role="search"]') || !!form.closest('[role="search"]') || (fields.length === 1 && fields[0].matches('input[type="search"]'));
       const own = clip(form.getAttribute('aria-label') || (form.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => id && document.getElementById(id)).filter(Boolean).map(textOf).join(' ') || form.getAttribute('title') || '');

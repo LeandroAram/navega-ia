@@ -280,6 +280,10 @@ def form_choice_flow(ctx, worker, url, r):
     p.locator('#h-form').click()
     step = p.locator('#form-step').inner_text()
     r.check('after using another form on the page, the guide follows it', '«Nombre»' in step and p.locator('#form-choose').is_hidden(), step)
+    page.evaluate("document.getElementById('contact').style.display = 'contents'")
+    p.locator('#h-form').click()
+    step = p.locator('#form-step').inner_text()
+    r.check('a form without its own box (display: contents) is still guided', '«Nombre»' in step, step)
     r.check('form guide never submits', page.evaluate('window.__submits') == 0)
     page.close()
 
