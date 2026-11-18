@@ -3,6 +3,8 @@ importScripts('scripts.js', 'features.js', 'observation.js', 'profile.js');
 // Measurement: browser-session memory only. Profile: local storage, only after explicit consent.
 // Neither contains page contents, URLs, field values or health data.
 const keyFor = tabId => 'observation:'+tabId;
+// Assistance objective (an intent code such as 'turno', never the person's words), kept while the tab stays on the same site.
+const assistKey = tabId => 'assist:'+tabId;
 const PROFILE_KEY = 'navega-profile';
 let queue = Promise.resolve();
 function serial(task) {
@@ -65,7 +67,25 @@ async function message(message, sender) {
   }
   return {ok:false};
 }
+async function assistMessage(message, sender) {
+  if (!trusted(sender)) return {ok:false};
+  const key = assistKey(sender.tab.id), origin = originOf(sender.url);
+  const tab = await chrome.tabs.get(sender.tab.id);
+  if (originOf(tab.url) !== origin) return {ok:false};
+  const record = (await chrome.storage.session.get(key))[key];
+  if (message.action === 'load') return {ok:true, intent: record && record.origin === origin ? record.intent : null};
+  if (message.action === 'erase') { await chrome.storage.session.remove(key); return {ok:true}; }
+  if (message.action === 'save' && typeof message.intent === 'string' && /^[a-z]{1,20}$/.test(message.intent)) {
+    await chrome.storage.session.set({[key]: {origin, intent: message.intent}});
+    return {ok:true};
+  }
+  return {ok:false};
+}
 chrome.runtime.onMessage.addListener((data, sender, reply) => {
+  if (data?.channel === 'navega-assist') {
+    serial(() => assistMessage(data, sender)).then(reply, () => reply({ok:false}));
+    return true;
+  }
   if (data?.channel === 'navega-profile') {
     if (!trusted(sender)) { reply({ok:false}); return; }
     serial(() => profileMessage(data)).then(reply, () => reply({ok:false}));
@@ -79,12 +99,13 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (!change.url && change.status !== 'complete') return;
   // Do not await script execution inside the queue: injected code requests load.
   serial(async () => {
-    const key = keyFor(tabId), record = (await chrome.storage.session.get(key))[key];
-    if (!record) return false;
-    if (originOf(change.url || tab.url) !== record.origin) {
-      await chrome.storage.session.remove(key); return false;
-    }
-    return change.status === 'complete';
+    // Measurement or an objective keeps the assistance open across pages of the same site; leaving the site ends both.
+    const keys = [keyFor(tabId), assistKey(tabId)], stored = await chrome.storage.session.get(keys);
+    const live = keys.filter(k => stored[k]);
+    if (!live.length) return false;
+    const origin = originOf(change.url || tab.url), gone = live.filter(k => stored[k].origin !== origin);
+    if (gone.length) await chrome.storage.session.remove(gone);
+    return change.status === 'complete' && gone.length < live.length;
   }).then(async inject => {
     if (!inject) return;
     // Fragment and SPA navigations keep the same document: re-opening it would steal focus and pause measurement.
@@ -92,4 +113,4 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     if (!alive?.result) return chrome.scripting.executeScript({target:{tabId},files:NAVEGA_SCRIPTS});
   }).catch(() => { /* A restricted or closed tab cannot receive scripts. */ });
 });
-chrome.tabs.onRemoved.addListener(tabId => { serial(() => chrome.storage.session.remove(keyFor(tabId))); });
+chrome.tabs.onRemoved.addListener(tabId => { serial(() => chrome.storage.session.remove([keyFor(tabId), assistKey(tabId)])); });

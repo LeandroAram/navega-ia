@@ -118,24 +118,40 @@
   globalThis.NavegaAssist = {pageMap, search, formCandidates, formSteps, nameOf, HELP_LABELS, INDICATOR_TEXT};
 
   globalThis.NavegaAssist.attach = function (root, host, {signal, observation, status, onChange}) {
-    const Profile = globalThis.NavegaProfile, Predictor = globalThis.NavegaPredictor, model = globalThis.NavegaModelData;
+    const Profile = globalThis.NavegaProfile, Predictor = globalThis.NavegaPredictor, model = globalThis.NavegaModelData, Intent = globalThis.NavegaIntent;
     const sensitive = globalThis.NavegaObservation.sensitive;
     const mark = 'data-navega-focus';
     const style = document.createElement('style');
     style.setAttribute('data-navega-own', '');
     document.head.append(style);
     let profile = Profile.empty(), stored = false, lastRaw = null, highlighted = null, steps = null, stepIndex = 0;
-    let lastForm = null, guided = null, offerVisible = false, lastHelp = null, speaking = false, suspended = false;
+    let lastForm = null, guided = null, offerVisible = false, lastHelp = null, speaking = false, suspended = false, intent = null;
     const connected = typeof chrome !== 'undefined' && !!chrome.runtime?.sendMessage;
     const box = document.createElement('div');
     box.innerHTML = `<div id="offer" class="offer" role="region" aria-label="Sugerencia de ayuda" hidden>
         <p id="offer-text"><strong>¿Querés una ayuda?</strong> Notamos algunas señales de que esta parte puede estar costando. Puede ser normal; vos decidís.</p>
-        <button id="offer-yes">Sí, mostrame opciones</button>
+        <button id="offer-yes">Sí, ayudame</button>
         <button id="offer-no" class="secondary">Ahora no</button>
         <button id="offer-never" class="secondary">No ofrecer más en esta pestaña</button>
         <details><summary>¿Por qué veo esto?</summary><p id="offer-why"></p></details>
       </div>
       <button id="need-help">Necesito ayuda</button>
+      <div id="intent" class="intent" role="region" aria-label="Tu objetivo">
+        <div id="intent-ask">
+          <label for="intent-q" class="field-label">¿Qué querés hacer en esta página?</label>
+          <div class="row"><input id="intent-q" type="search" autocomplete="off" placeholder="Ej.: quiero sacar un turno"><button id="intent-set">Listo</button></div>
+          <button id="intent-turno" class="secondary">Quiero sacar un turno</button>
+        </div>
+        <div id="intent-out" hidden>
+          <p id="intent-now"></p>
+          <p id="intent-step" role="status"></p>
+          <p id="intent-limit"></p>
+          <div id="intent-options" role="list"></div>
+          <button id="intent-next">Siguiente paso</button>
+          <p class="note">NAVEGA-IA resalta y explica. No pulsa por vos, no completa datos personales y no confirma solicitudes.</p>
+          <button id="intent-change" class="secondary">Cambiar objetivo</button>
+        </div>
+      </div>
       <div id="choices" hidden><p id="choices-text">Ayudas sugeridas:</p><div id="choice-list"></div><button id="all-helps" class="secondary">Ver todas las ayudas</button></div>
       <div id="feedback" class="feedback" hidden><p id="feedback-text">¿Te sirvió esta ayuda?</p><div class="row"><button id="useful-yes" class="secondary">Sí</button><button id="useful-no" class="secondary">No</button></div></div>
       <details id="tools"><summary>Ayudas para esta pantalla</summary>
@@ -169,6 +185,7 @@
     body.prepend(box);
     const get = id => box.querySelector('#' + id);
     function profileRequest(action, extra = {}) { return chrome.runtime.sendMessage({channel: 'navega-profile', action, ...extra}); }
+    function assistRequest(action, extra = {}) { return chrome.runtime.sendMessage({channel: 'navega-assist', action, ...extra}).catch(() => null); }
     function adopt(r) { if (r?.ok && Profile.valid(r.profile)) { profile = r.profile; return true; } return false; }
     function update(event) {
       profile = Profile.apply(profile, event); renderProfile();
@@ -219,6 +236,7 @@
     }
     function clearHighlight() { highlighted?.removeAttribute(mark); highlighted = null; }
     function used(help) {
+      if (!HELP_LABELS[help]) return;
       update({type: 'help_used', help});
       lastHelp = help;
       get('feedback-text').textContent = `¿Te sirvió «${HELP_LABELS[help]}»?`;
@@ -297,6 +315,91 @@
       get('form-out').hidden = false; showStep(); used('form_steps');
       status(`Guía de: ${describeForm(candidate)}. NAVEGA-IA no completa ni envía nada.`);
     }
+    // --- the person's objective: find a pertinent control on this page, highlight it, explain where it leads ---
+    function setIntent(code, text) {
+      if (!code) {
+        // Not a known objective: offer what the page has with those words; nothing is invented.
+        const results = search(pageMap(), text || '');
+        get('intent-out').hidden = false; get('intent-ask').hidden = true;
+        get('intent-now').textContent = 'Todavía no reconocemos ese objetivo.';
+        showIntentStep(results.length ? 'Estos elementos de la página contienen esas palabras. Elegí uno para resaltarlo:' : 'No encontramos elementos de la página con esas palabras.', '',
+          results.map(r => ({label: `${r.kind}: ${r.name}`, go: () => pointTo(r)})), true);
+        return;
+      }
+      intent = code;
+      if (connected) assistRequest('save', {intent});
+      intentStep();
+    }
+    function askIntent() {
+      get('intent-ask').hidden = false; get('intent-out').hidden = true;
+      get('intent-q').focus();
+    }
+    function showIntentStep(text, limit, options, chooser) {
+      get('intent-step').textContent = text;
+      get('intent-limit').textContent = limit;
+      get('intent-limit').hidden = !limit;
+      list(get('intent-options'), options, o => o.label);
+      get('intent-next').hidden = !intent || chooser;
+      status(text);
+    }
+    function describeTarget(c) {
+      return `${c.kind} «${c.name}»`;
+    }
+    function pointTo(c, focus = true) {
+      highlight(c.el, focus);
+      const d = Intent.destination(c.el, location.href);
+      showIntentStep(`Siguiente paso: usá el ${describeTarget(c)}, que está resaltado. NAVEGA-IA no lo activa por vos.`, Intent.explain(d), [], false);
+    }
+    function relatedForm() {
+      const forms = formCandidates().filter(c => !c.search);
+      const mentions = c => Intent.score(intent, c.name) > 0 || formSteps(c, sensitive).steps.some(s => Intent.score(intent, s.name) > 0) || (c.submit && Intent.score(intent, c.submit) > 0);
+      return forms.find(c => mentions(c)) || forms.find(inUse) || null;
+    }
+    function intentStep({focus = true} = {}) {
+      if (!intent) { askIntent(); return; }
+      const label = Intent.INTENTS[intent].label;
+      get('intent-ask').hidden = true; get('intent-out').hidden = false;
+      get('intent-now').textContent = `Tu objetivo: ${label}.`;
+      const form = relatedForm();
+      if (form) {
+        const {steps: fields, submit} = formSteps(form, sensitive);
+        // Only the browser's own validity flags are used: they say whether a required field is empty, never what it holds.
+        const pending = fields.find(s => s.invalid) || fields.find(s => s.required && s.el.validity?.valueMissing);
+        const guide = {label: 'Ver todos los campos, uno por uno', go: () => guideForm(form, false)};
+        if (pending) {
+          highlight(pending.el, focus);
+          let text = `Estás en ${describeForm(form)}. Siguiente paso: ${pending.kind} «${pending.name || 'sin etiqueta'}»${pending.required ? ' (obligatorio)' : ''}, resaltado.`;
+          if (pending.invalid) text += ' El sitio lo marca con un error; leé el mensaje junto al campo.';
+          text += pending.sensitive ? ' Es un dato sensible: completalo vos.' : ' Completalo vos; NAVEGA-IA no escribe por vos.';
+          showIntentStep(text, 'Cuando lo completes, tocá «Siguiente paso».', [guide], false);
+        } else {
+          const button = [...(form.form?.querySelectorAll('button:not([type="button"]):not([type="reset"]),input[type="submit"]') || [])].find(visible);
+          if (button) highlight(button, false);
+          showIntentStep(`Los campos obligatorios de ${describeForm(form)} ya tienen respuesta. Revisá tus datos${submit ? ` y, cuando estés de acuerdo, vos decidís si usar «${submit}»` : ''}.`,
+            Intent.explain({kind: 'submit'}), [guide], false);
+        }
+        used('intent');
+        return;
+      }
+      const here = location.href, seen = new Set();
+      const ranked = pageMap().controls.filter(el => !el.matches(FIELD) && !el.closest('[role="search"]'))
+        .map(el => ({el, name: nameOf(el), kind: kindOf(el)}))
+        .map(c => ({...c, score: Intent.score(intent, c.name), dest: Intent.destination(c.el, here)}))
+        .filter(c => c.score > 0 && c.dest.kind !== 'self')
+        // Same site first: it keeps the assistance; other sites and WhatsApp come after.
+        .sort((a, b) => b.score - a.score || Intent.reach(a.dest) - Intent.reach(b.dest))
+        .filter(c => { const k = c.name + '|' + (c.el.getAttribute('href') || ''); if (seen.has(k)) return false; seen.add(k); return true; });
+      if (ranked.length) {
+        pointTo(ranked[0], focus);
+        list(get('intent-options'), ranked.slice(1, 5).map(c => ({label: `Otra opción: ${describeTarget(c)}`, go: () => pointTo(c)})), o => o.label);
+        used('intent');
+        return;
+      }
+      clearHighlight();
+      const options = [{label: HELP_LABELS.summary, go: showSummary}, {label: 'Buscar con otra palabra', go: ACTIONS.search}];
+      if (formCandidates().some(c => !c.search)) options.push({label: 'Elegir un formulario de esta pantalla', go: startForm});
+      showIntentStep(`No encontramos en esta pantalla un control claro para ${label}. No vamos a adivinar un paso. Podés elegir cómo seguir:`, '', options, true);
+    }
     const trackForm = event => {
       if (!event.isTrusted || event.composedPath().includes(host)) return;
       const el = event.target;
@@ -341,6 +444,10 @@
       offerVisible = true;
       const why = decision.indicators.map(i => INDICATOR_TEXT[i]).join(', ');
       get('offer-why').textContent = `Señales de los últimos 30 segundos: ${why}. Estimación del modelo experimental: ${Math.round(decision.need * 100)}% (umbral ${Math.round(decision.threshold * 100)}%). El modelo fue entrenado con datos sintéticos; no es un diagnóstico.`;
+      get('offer-text').innerHTML = intent
+        ? `<strong>¿Te ayudo a seguir?</strong> Notamos algunas señales de que ${Intent.INTENTS[intent].label} puede estar costando. Puede ser normal; vos decidís.`
+        : '<strong>¿Querés una ayuda?</strong> Notamos algunas señales de que esta parte puede estar costando. Puede ser normal; vos decidís.';
+      get('offer-yes').textContent = intent ? 'Sí, mostrame el siguiente paso' : 'Sí, ayudame';
       get('offer').hidden = false;
       get('offer').scrollIntoView?.({block: 'nearest'});
       update({type: 'offer_shown'});
@@ -348,10 +455,15 @@
       onChange?.(true);
       return decision;
     }
-    get('offer-yes').addEventListener('click', () => { hideOffer(); update({type: 'offer_accepted'}); showChoices(true); }, {signal});
+    get('offer-yes').addEventListener('click', () => { hideOffer(); update({type: 'offer_accepted'}); if (intent) intentStep(); else { showChoices(true); askIntent(); } }, {signal});
     get('offer-no').addEventListener('click', () => { hideOffer(); update({type: 'offer_rejected'}); status('Entendido. No volveremos a sugerir por un rato. «Necesito ayuda» sigue disponible.'); }, {signal});
     get('offer-never').addEventListener('click', () => { hideOffer(); update({type: 'offer_rejected'}); observation?.suppressOffers(); status('No se ofrecerá más ayuda automática en esta pestaña. Podés pedirla con «Necesito ayuda».'); }, {signal});
-    get('need-help').addEventListener('click', () => showChoices(false), {signal});
+    get('need-help').addEventListener('click', () => { if (intent) intentStep(); else { showChoices(false); askIntent(); } }, {signal});
+    get('intent-turno').addEventListener('click', () => setIntent('turno'), {signal});
+    get('intent-set').addEventListener('click', () => { const text = get('intent-q').value; setIntent(Intent.parse(text), text); }, {signal});  // the text is not stored
+    get('intent-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); get('intent-set').click(); } }, {signal});
+    get('intent-next').addEventListener('click', () => intentStep(), {signal});
+    get('intent-change').addEventListener('click', () => { intent = null; get('intent-q').value = ''; clearHighlight(); if (connected) assistRequest('erase'); askIntent(); status('Indicá tu nuevo objetivo.'); }, {signal});
     get('all-helps').addEventListener('click', () => { get('choices').hidden = true; get('tools').open = true; get('h-summary').focus(); }, {signal});
     get('useful-yes').addEventListener('click', () => { if (lastHelp) update({type: 'help_feedback', help: lastHelp, useful: true}); get('feedback').hidden = true; status('Gracias. Lo tendremos en cuenta para sugerir ayudas.'); }, {signal});
     get('useful-no').addEventListener('click', () => { if (lastHelp) update({type: 'help_feedback', help: lastHelp, useful: false}); get('feedback').hidden = true; status('Gracias. Esa ayuda se sugerirá menos.'); }, {signal});
@@ -397,7 +509,15 @@
         if (applied) status('Se aplicaron tus adaptaciones guardadas. «Restaurar cambios» las quita en esta página.');
       }, () => {});
     }
-    signal.addEventListener('abort', () => { clearHighlight(); style.remove(); if (speaking) speechSynthesis.cancel(); }, {once: true});
+    if (connected) {
+      assistRequest('load').then(r => {
+        if (signal.aborted || !r?.ok || !r.intent || !Intent.INTENTS[r.intent]) return;
+        intent = r.intent;
+        intentStep({focus: false});
+        status(`Seguís con tu objetivo: ${Intent.INTENTS[intent].label}. ${get('intent-step').textContent}`);
+      });
+    }
+    signal.addEventListener('abort', () => { clearHighlight(); style.remove(); if (speaking) speechSynthesis.cancel(); if (connected) assistRequest('erase'); }, {once: true});
     paintAdaptations(); renderProfile();
     return {
       consider,
