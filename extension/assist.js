@@ -153,6 +153,7 @@
           <p id="intent-now"></p>
           <p id="intent-step" role="status"></p>
           <button id="intent-next">Siguiente paso</button>
+          <div id="intent-filter-wrap" hidden><label for="intent-filter" class="field-label">Filtrar estas opciones (escribí parte del trámite u organismo)</label><input id="intent-filter" type="search" autocomplete="off"><p id="intent-count"></p></div>
           <p id="intent-limit"></p>
           <div id="intent-options" role="list"></div>
           <p class="note">NAVEGA-IA resalta y explica. No pulsa por vos, no completa datos personales y no confirma solicitudes.</p>
@@ -282,16 +283,19 @@
       used('search');
       status(results.length ? `${results.length} resultado(s). Elegí uno para resaltarlo.` : 'Sin resultados con ese texto. Probá otra palabra o usá «Qué hay en esta pantalla».');
     }
+    // A choice group is highlighted as a whole, so no option looks chosen or recommended.
+    const groupOf = el => el.matches('input[type="radio"]') && el.name ? el.closest('fieldset,[role="radiogroup"]') : null;
     function showStep() {
       const step = steps.steps[stepIndex];
       const last = stepIndex === steps.steps.length - 1;
       let text = `Paso ${stepIndex + 1} de ${steps.steps.length}: ${step.kind} «${step.name || 'sin etiqueta'}»${step.required ? ' (obligatorio)' : ''}.`;
+      if (groupOf(step.el)) text += ' Podés elegir cualquiera de las opciones disponibles; NAVEGA-IA no elige ni recomienda una.';
       if (step.invalid) text += ' El sitio marca este campo con un error; revisá el mensaje junto al campo.';
       if (step.sensitive) text += ' Es un dato sensible: completalo vos. NAVEGA-IA no lo mide ni lo lee.';
       if (last) text += steps.submit ? ` Cuando revises todo, vos decidís si usar «${steps.submit}». NAVEGA-IA no envía formularios.` : ' Revisá todo antes de continuar; NAVEGA-IA no envía formularios.';
       get('form-step').textContent = text;
       get('form-prev').disabled = stepIndex === 0; get('form-next').disabled = last;
-      highlight(step.el, false);
+      highlight(groupOf(step.el) || step.el, false);
     }
     // The guide follows the form the person last used on the page; with several and none in use, the person chooses.
     const sameForm = (a, b) => !!a && !!b && (a.form ? a.form === b.form : !b.form);
@@ -357,8 +361,65 @@
     }
     function pointTo(c, focus = true) {
       highlight(c.el, focus);
-      const d = Intent.destination(c.el, location.href);
-      showIntentStep(`Siguiente paso: usá el ${describeTarget(c)}, que está resaltado. NAVEGA-IA no lo activa por vos.`, Intent.explain(d), [], false);
+      const d = Intent.destination(c.el, location.href), note = Intent.siteRule(location.href)?.note;
+      showIntentStep(`Siguiente paso: usá el ${describeTarget(c)}${c.context ? ` de «${c.context}»` : ''}, que está resaltado. NAVEGA-IA no lo activa por vos.`,
+        Intent.explain(d) + (note && d.kind === 'external' ? ' ' + note : ''), [], false);
+    }
+    // --- what the site shows while it is not ready, so a site's wait is never taken as the person's difficulty ---
+    let lastMutation = performance.now(), waitTimer = null, busyCache = {t: -Infinity, value: false};
+    const mutations = new MutationObserver(records => {
+      if (records.some(r => { const el = r.target.nodeType === 1 ? r.target : r.target.parentElement; return el && !own(el); })) lastMutation = performance.now();
+    });
+    mutations.observe(document.body, {childList: true, subtree: true});
+    signal.addEventListener('abort', () => { mutations.disconnect(); clearTimeout(waitTimer); }, {once: true});
+    const WAIT_MS = 15000;
+    function siteState() {
+      const shown = sel => [...document.querySelectorAll(sel)].filter(visible);
+      // A progress bar means loading only while it is indeterminate or not yet full (step indicators can stay at 100 %).
+      const pending = bar => !bar.hasAttribute('aria-valuenow') || Number(bar.getAttribute('aria-valuenow')) < Number(bar.getAttribute('aria-valuemax') || 100);
+      if (shown('[aria-busy="true"]').length || shown('[role="progressbar"],progress').some(pending)) return 'loading';
+      // Full-page loading screens («Cargando información…») show little visible text (scripts are not counted).
+      const text = document.body.innerText || '';
+      if (text.length < 600 && Intent.LOADING.test(text)) return 'loading';
+      const leaves = shown('[role="alert"],[role="status"],td,li,p,h1,h2,h3,div:not(:has(*))').filter(e => e.textContent.length < 300);
+      if (leaves.some(e => Intent.ERROR.test(e.textContent))) return 'error';
+      if (leaves.some(e => Intent.EMPTY.test(e.textContent))) return 'empty';
+      return null;
+    }
+    function busy() {
+      const t = performance.now();
+      if (t - busyCache.t > 1000) busyCache = {t, value: document.readyState === 'loading' || siteState() === 'loading'};
+      return busyCache.value;
+    }
+    function loginPage() { return [...document.querySelectorAll('input[type="password"]')].some(visible); }
+    // Several controls with the same name (one «Sacar turno» per row): the person chooses which one, by the row they belong to.
+    const rowOf = el => el.closest('tr,li,article,[role="row"],[role="listitem"]') || el.parentElement;
+    const rowText = c => (rowOf(c.el)?.innerText || '').replace(c.name, ' ').replace(/\s+/g, ' ').trim();
+    let choiceItems = [];
+    function siteFilters(el) {
+      let scope = rowOf(el);
+      for (let i = 0; i < 4 && scope?.parentElement; i++) scope = scope.parentElement;
+      return [...(scope?.querySelectorAll('input[type="search"],select') || [])].filter(f => visible(f) && !f.closest('[role="search"]'))
+        .map(f => ({el: f, name: labelOf(f) || nameOf(f), kind: kindOf(f)})).filter(f => f.name);
+    }
+    function renderChoices() {
+      const q = Intent.normalize(get('intent-filter').value);  // typed in the panel; never stored
+      // Filter on the whole row text; only the label shown is shortened.
+      const matching = choiceItems.filter(c => !q || Intent.normalize(c.full).includes(q));
+      get('intent-count').textContent = `${matching.length} de ${choiceItems.length} opciones visibles en esta pantalla.`;
+      const filters = siteFilters(choiceItems[0].el).map(f => ({label: `Usar el filtro del sitio: ${f.kind} «${f.name}»`, go: () => {
+        highlight(f.el, true); get('intent-filter-wrap').hidden = true;
+        showIntentStep(`Usá el ${f.kind} «${f.name}» del sitio, que está resaltado, para buscar tu trámite. Después tocá «Siguiente paso».`, 'NAVEGA-IA no escribe ni elige por vos.', [], false);
+      }}));
+      list(get('intent-options'), [...matching.slice(0, 8).map(c => ({label: c.context || c.name, go: () => { get('intent-filter-wrap').hidden = true; pointTo(c); }})), ...filters], o => o.label);
+    }
+    function chooseAmong(top) {
+      clearHighlight();
+      choiceItems = top.map(c => { const full = rowText(c); return {...c, full, context: clip(full, 140)}; });
+      showIntentStep(`Hay ${choiceItems.length} opciones «${top[0].name}» en esta pantalla, una por trámite. ¿Cuál necesitás? Elegila vos: NAVEGA-IA no decide el trámite.`,
+        'Si tu trámite no aparece, usá el filtro o el buscador del sitio.', [], true);
+      get('intent-filter-wrap').hidden = false; get('intent-filter').value = '';
+      renderChoices();
     }
     function relatedForm() {
       const forms = formCandidates().filter(c => !c.search);
@@ -383,11 +444,20 @@
     const markEdited = event => { if (event.isTrusted && !event.composedPath().includes(host) && event.target?.matches?.(FIELD)) edited.add(event.target); };
     document.addEventListener('input', markEdited, {capture: true, signal});
     document.addEventListener('change', markEdited, {capture: true, signal});
-    function intentStep({focus = true} = {}) {
+    function intentStep({focus = true, waited = 0} = {}) {
+      clearTimeout(waitTimer);
       if (!intent) { askIntent(); return; }
       const label = Intent.INTENTS[intent].label;
-      get('intent-ask').hidden = true; get('intent-out').hidden = false;
+      get('intent-ask').hidden = true; get('intent-out').hidden = false; get('intent-filter-wrap').hidden = true;
       get('intent-now').textContent = `Tu objetivo: ${label}.`;
+      if (loginPage()) {
+        clearHighlight();
+        const service = Intent.siteRule(location.href)?.login;
+        showIntentStep(`Llegaste a una pantalla de inicio de sesión${service ? ` de ${service}` : ''}. Hasta acá acompaña este tramo: iniciar sesión lo hacés vos.`,
+          'NAVEGA-IA no escribe tu usuario, CUIL ni contraseña, y la medición se pausa sola en la contraseña. Llegar acá no es tener el turno: después de ingresar, el sitio sigue con sus propios pasos.', [], true);
+        used('intent');
+        return;
+      }
       const form = relatedForm();
       if (form) {
         const {steps: fields, submit} = formSteps(form, sensitive);
@@ -397,8 +467,11 @@
         const pending = fields.find(s => s.invalid) || fields.find(s => s.required && !unavailable(s) && !answered(s, form));
         const guide = {label: 'Ver todos los campos, uno por uno', go: () => { get('tools').open = true; guideForm(form, false); }};
         if (pending) {
-          highlight(pending.el, focus);
-          let text = `Estás en ${describeForm(form)}. Siguiente paso: ${pending.kind} «${pending.name || 'sin etiqueta'}»${pending.required ? ' (obligatorio)' : ''}, resaltado.`;
+          const group = groupOf(pending.el);
+          highlight(group || pending.el, focus && !group);
+          let text = group
+            ? `Estás en ${describeForm(form)}. Siguiente paso: elegí una opción de «${pending.name || 'sin etiqueta'}»${pending.required ? ' (obligatorio)' : ''}; el grupo está resaltado. Podés elegir cualquiera de las opciones disponibles: NAVEGA-IA no elige ni recomienda una.`
+            : `Estás en ${describeForm(form)}. Siguiente paso: ${pending.kind} «${pending.name || 'sin etiqueta'}»${pending.required ? ' (obligatorio)' : ''}, resaltado.`;
           if (pending.invalid) text += ' El sitio lo marca con un error; leé el mensaje junto al campo.';
           text += pending.sensitive ? ' Es un dato sensible: completalo vos.' : ' Completalo vos; NAVEGA-IA no escribe por vos.';
           showIntentStep(text, 'Cuando lo completes, tocá «Siguiente paso».', [guide], false);
@@ -425,6 +498,12 @@
         // Same site first: it keeps the assistance; other sites and WhatsApp come after.
         .sort((a, b) => b.score - a.score || Intent.reach(a.dest) - Intent.reach(b.dest))
         .filter(c => { const k = c.name + '|' + (c.el.getAttribute('href') || ''); if (seen.has(k)) return false; seen.add(k); return true; });
+      const top = ranked.filter(c => c.score === ranked[0]?.score);
+      if (top.length > 1 && new Set(top.map(c => Intent.normalize(c.name))).size < top.length && new Set(top.map(c => c.el.getAttribute('href') || c.el)).size > 1) {
+        chooseAmong(top);
+        used('intent');
+        return;
+      }
       if (ranked.length) {
         pointTo(ranked[0], focus);
         list(get('intent-options'), ranked.slice(1, 5).map(c => ({label: `Otra opción: ${describeTarget(c)}`, go: () => pointTo(c)})), o => o.label);
@@ -432,6 +511,25 @@
         return;
       }
       clearHighlight();
+      const state = siteState(), retry = {label: 'Volver a buscar el paso', go: () => intentStep()};
+      if (state === 'loading' || (performance.now() - lastMutation < 1500 && waited < WAIT_MS)) {
+        if (waited >= WAIT_MS) {
+          showIntentStep(`El sitio sigue cargando después de ${WAIT_MS / 1000} s. Puede ser un problema del sitio o de la conexión, no tuyo. Podés esperar y volver a buscar, recargar la página o intentar más tarde.`,
+            'Mientras el sitio carga, la medición se suspende: esa espera no cuenta como dificultad.', [retry, {label: HELP_LABELS.summary, go: showSummary}], true);
+          return;
+        }
+        showIntentStep(`La página todavía está cargando. Esperamos un momento (hasta ${WAIT_MS / 1000} s)…`, 'Mientras el sitio carga, la medición se suspende: esa espera no cuenta como dificultad.', [], true);
+        waitTimer = setTimeout(() => { if (!signal.aborted && intent) intentStep({focus, waited: waited + 1000}); }, 1000);
+        return;
+      }
+      if (state === 'error') {
+        showIntentStep('El sitio muestra un error al cargar. No es un problema tuyo. Podés recargar la página o intentar más tarde.', '', [retry, {label: HELP_LABELS.summary, go: showSummary}], true);
+        return;
+      }
+      if (state === 'empty') {
+        showIntentStep(`La lista de esta página está vacía: el sitio no muestra opciones ahora. Revisá si hay un filtro aplicado o intentá más tarde.`, '', [retry, {label: HELP_LABELS.summary, go: showSummary}], true);
+        return;
+      }
       const options = [{label: HELP_LABELS.summary, go: showSummary}, {label: 'Buscar con otra palabra', go: ACTIONS.search}];
       if (formCandidates().some(c => !c.search)) options.push({label: 'Elegir un formulario de esta pantalla', go: startForm});
       showIntentStep(`No encontramos en esta pantalla un control claro para ${label}. No vamos a adivinar un paso. Podés elegir cómo seguir:`, '', options, true);
@@ -499,7 +597,8 @@
     get('intent-set').addEventListener('click', () => { const text = get('intent-q').value; setIntent(Intent.parse(text), text); }, {signal});  // the text is not stored
     get('intent-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); get('intent-set').click(); } }, {signal});
     get('intent-next').addEventListener('click', () => intentStep(), {signal});
-    get('intent-change').addEventListener('click', () => { intent = null; get('intent-q').value = ''; clearHighlight(); if (connected) assistRequest('erase'); askIntent(); status('Indicá tu nuevo objetivo.'); }, {signal});
+    get('intent-filter').addEventListener('input', () => { if (choiceItems.length) renderChoices(); }, {signal});
+    get('intent-change').addEventListener('click', () => { intent = null; clearTimeout(waitTimer); get('intent-q').value = ''; clearHighlight(); if (connected) assistRequest('erase'); askIntent(); status('Indicá tu nuevo objetivo.'); }, {signal});
     get('all-helps').addEventListener('click', () => { get('choices').hidden = true; get('tools').open = true; get('h-summary').focus(); }, {signal});
     get('useful-yes').addEventListener('click', () => { if (lastHelp) update({type: 'help_feedback', help: lastHelp, useful: true}); get('feedback').hidden = true; status('Gracias. Lo tendremos en cuenta para sugerir ayudas.'); }, {signal});
     get('useful-no').addEventListener('click', () => { if (lastHelp) update({type: 'help_feedback', help: lastHelp, useful: false}); get('feedback').hidden = true; status('Gracias. Esa ayuda se sugerirá menos.'); }, {signal});
@@ -556,7 +655,7 @@
     signal.addEventListener('abort', () => { clearHighlight(); style.remove(); if (speaking) speechSynthesis.cancel(); if (connected) assistRequest('erase'); }, {once: true});
     paintAdaptations(); renderProfile();
     return {
-      consider,
+      consider, busy,
       offerVisible: () => offerVisible,
       // Restore page appearance in this page without deleting the saved profile.
       restore() {

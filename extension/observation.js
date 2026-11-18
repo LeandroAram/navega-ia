@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const Features = typeof module !== 'undefined' && module.exports ? require('./features.js') : globalThis.NavegaFeatures;
-  const VERSION = '0.4.0';
+  const VERSION = '0.5.0';
   const COUNTERS = Features.COUNTERS;
   const MAX_EVENTS = 400, MAX_SECTIONS = 40;
   const FIELDS = ['schema_version', 'extension_version', 'origin', 'state', 'active_ms', 'current_gap_ms', 'longest_gap_ms',

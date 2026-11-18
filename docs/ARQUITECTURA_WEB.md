@@ -10,7 +10,8 @@ popup.html/js ──(activeTab + scripting)──► pestaña: NAVEGA_SCRIPTS (s
   profile.js      perfil funcional: empty/valid/apply/utility/rank
   observation.js  tracker de tiempo activo, contadores, secciones saladas, snapshot schema 2 y su validación
   observation-ui.js  escucha DOM: clics, repetidos, sin efecto, scroll, invalid, popstate, foco, campos sensibles
-  intent.js       objetivo de la persona (p. ej. turno), pertinencia de controles, destino de enlaces y límites
+  intent.js       objetivo de la persona (p. ej. turno), pertinencia de controles, destino de enlaces y límites,
+                  textos de carga/error/lista vacía y reglas específicas de sitio (SITE_RULES)
   assist.js       mapa de página, búsqueda, guía de formulario, voz, adaptaciones, oferta, siguiente paso del objetivo
                   (la guía sigue el formulario que la persona usó por última vez; si hay varios y ninguno en uso, pregunta cuál)
   content.js      panel en Shadow DOM, consentimiento, integración de todo lo anterior
@@ -42,3 +43,13 @@ background.js (service worker)
 - `activeTab` solo da acceso a la pestaña tras el gesto de la persona; páginas `chrome://`, la Web Store y algunos visores no permiten scripts.
 - iframes de otro origen no se analizan.
 - Los nombres accesibles dependen de la calidad del marcado del sitio: un sitio sin etiquetas da resultados pobres.
+
+## Estado de la página y reglas específicas de sitio (0.5.0)
+
+- **Estado del sitio (general):** antes de decir «no encontramos un paso», `assist.js` distingue entre página cargando (`aria-busy`, `role=progressbar`, pantallas cortas con «Cargando…» o cambios recientes del DOM), error de carga, lista vacía y lista disponible. Mientras el sitio carga, la medición se suspende, así esa espera no cuenta como dificultad. La espera tiene un límite de 15 s; después el panel lo dice y ofrece opciones.
+- **Varias opciones con el mismo nombre (general):** por ejemplo, un «Sacar turno» por fila. El panel pide elegir mostrando el texto de cada fila, con un filtro propio y, si existe, el filtro del sitio. NAVEGA-IA no decide el trámite.
+- **Inicio de sesión (general):** si hay un campo de contraseña visible, el tramo termina ahí. La persona inicia sesión; NAVEGA-IA no escribe credenciales.
+- **Reglas específicas (`SITE_RULES`, observadas el 18-11-2026; no implican compatibilidad con otros sitios):**
+  - `www.argentina.gob.ar/turnos`: avisa que «Sacar turno» abre turnos.argentina.gob.ar, que lleva al ingreso de Mi Argentina.
+  - `id.argentina.gob.ar/ingresar`: nombra la pantalla como ingreso de «Mi Argentina».
+  - Si el sitio cambia, estas notas pueden quedar desactualizadas.

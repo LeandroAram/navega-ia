@@ -13,7 +13,7 @@
     return SENSITIVE_NAME.test([el.getAttribute('name'), el.id, el.getAttribute('aria-label')].filter(Boolean).join(' '));
   }
   globalThis.NavegaObservation.sensitive = sensitive;
-  globalThis.NavegaObservation.attach = function (root, host, {signal, isPicking, onTick = () => {}}) {
+  globalThis.NavegaObservation.attach = function (root, host, {signal, isPicking, isBusy = () => false, onTick = () => {}}) {
     const section = document.createElement('details');
     section.innerHTML = `<summary>Medir una sesión de prueba</summary>
       <p>Contamos acciones sin leer su contenido: clics, reintentos sobre el mismo control, clics sin respuesta visible, ediciones (sin el texto), desplazamientos y cambios de dirección, cambios y vueltas de sección, retrocesos y avisos de validación. Una espera o un reintento no significan dificultad.</p>
@@ -33,7 +33,7 @@
     const get = id => section.querySelector('#' + id);
     const tracker = globalThis.NavegaObservation.createTracker();
     let timer = null, lastTick = -Infinity;
-    let panelPointer = false, panelFocus = false, sensitiveFocus = false, ignoreUntil = -Infinity;
+    let panelPointer = false, panelFocus = false, sensitiveFocus = false, siteBusy = false, ignoreUntil = -Infinity;
     let lastState = 'idle';
     const connected = typeof chrome !== 'undefined' && !!chrome.runtime?.sendMessage;
     let ready = !connected, departing = false, lastSaved = -Infinity;
@@ -91,10 +91,11 @@
       get('obs-consent').disabled = !!data;
       get('obs-start').hidden = !!data;
       get('obs-start').disabled = !ready || !get('obs-consent').checked;
-      const label = state === 'background' && sensitiveFocus ? 'sensitive' : state;
+      const label = state === 'background' && sensitiveFocus ? 'sensitive' : state === 'background' && siteBusy ? 'busy' : state;
       if (label !== lastState) {
         get('obs-status').textContent = {idle: 'Medición desactivada.', running: 'Midiendo esta página.', paused: 'Medición pausada por vos.',
           background: 'Medición suspendida: pestaña sin foco o uso del panel.',
+          busy: 'Medición suspendida: el sitio está cargando. Esa espera no cuenta como dificultad.',
           sensitive: 'Pausa automática: campo sensible (contraseña, código o pago). No medimos mientras lo usás.'}[label];
         lastState = label;
       }
@@ -108,7 +109,8 @@
       get('obs-pause').textContent = state === 'paused' ? 'Reanudar medición' : 'Pausar medición';
     }
     function availability() {
-      tracker.setAvailable(ready && !departing && document.visibilityState === 'visible' && document.hasFocus() && !panelPointer && !panelFocus && !sensitiveFocus && !isPicking());
+      siteBusy = isBusy();
+      tracker.setAvailable(ready && !departing && document.visibilityState === 'visible' && document.hasFocus() && !panelPointer && !panelFocus && !sensitiveFocus && !isPicking() && !siteBusy);
       render();
     }
     function clearTimer() { if (timer !== null) clearInterval(timer); timer = null; }

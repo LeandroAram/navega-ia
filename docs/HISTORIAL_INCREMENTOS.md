@@ -100,3 +100,11 @@ Objetivo del incremento: demostrar que, si una persona tiene dificultades para s
 - El objetivo se conserva entre páginas del mismo sitio y termina al salir del sitio o cerrar el panel.
 - Política de oferta: una pausa nunca cuenta como evidencia; hacen falta dos señales de acción distintas.
 - Pruebas: simulación de un centro de salud (`tests/e2e/turnos/`) y lectura en argentina.gob.ar/turnos. Sin evaluación con personas.
+
+## 0.5.0 — Recorrido real en argentina.gob.ar hasta Mi Argentina (en revisión)
+
+- Estados del sitio: cargando (con espera limitada y medición suspendida), error, lista vacía y lista disponible.
+- Lista de trámites: la persona elige el trámite; el panel no decide.
+- Recorrido real: argentina.gob.ar/turnos → turnos.argentina.gob.ar → ingreso de Mi Argentina. La asistencia se interrumpe al cambiar de dominio y se explica cómo reactivarla.
+- Grupos de opciones: se resalta el grupo completo y se aclara que cualquiera de las opciones disponibles sirve.
+- La simulación se mantiene como prueba de regresión. Llegar al inicio de sesión no es obtener un turno.

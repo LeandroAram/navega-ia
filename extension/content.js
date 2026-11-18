@@ -109,7 +109,7 @@
   get('fold').addEventListener('click', () => {const open=get('fold').getAttribute('aria-expanded')==='true';get('body').hidden=open;get('footer').hidden=open;get('fold').setAttribute('aria-expanded',String(!open));get('fold').textContent=open?'Mostrar panel':'Minimizar';get('fold').removeAttribute('data-alert');cancelPick();status('Selección pausada. Podés elegir otro control.');});
   get('close').addEventListener('click', () => {cancelPick();restore();abort.abort();preview.remove();host.remove();sheet.remove();delete globalThis[key];if(originalFocus?.isConnected)originalFocus.focus();});
   globalThis[key] = {open(){get('body').hidden=false;get('footer').hidden=false;get('fold').setAttribute('aria-expanded','true');get('fold').textContent='Minimizar';root.querySelector('h2').focus();}};
-  observation = globalThis.NavegaObservation.attach(root, host, {signal: abort.signal, isPicking: () => picking, onTick: (raw, state) => assist?.consider(raw, state)});
+  observation = globalThis.NavegaObservation.attach(root, host, {signal: abort.signal, isPicking: () => picking, isBusy: () => assist?.busy() || false, onTick: (raw, state) => assist?.consider(raw, state)});
   assist = globalThis.NavegaAssist.attach(root, host, {signal: abort.signal, observation, status, onChange(alert) {
     if (alert && get('body').hidden) { get('fold').textContent = 'Mostrar panel (hay una sugerencia)'; get('fold').setAttribute('data-alert', ''); }
   }});
