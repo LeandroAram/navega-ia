@@ -148,9 +148,9 @@
         <div id="intent-out" hidden>
           <p id="intent-now"></p>
           <p id="intent-step" role="status"></p>
+          <button id="intent-next">Siguiente paso</button>
           <p id="intent-limit"></p>
           <div id="intent-options" role="list"></div>
-          <button id="intent-next">Siguiente paso</button>
           <p class="note">NAVEGA-IA resalta y explica. No pulsa por vos, no completa datos personales y no confirma solicitudes.</p>
           <button id="intent-change" class="secondary">Cambiar objetivo</button>
         </div>
@@ -343,6 +343,9 @@
       get('intent-limit').hidden = !limit;
       list(get('intent-options'), options, o => o.label);
       get('intent-next').hidden = !intent || chooser;
+      // Keep the step and its main action in view inside the panel.
+      get('intent-step').scrollIntoView?.({block: 'nearest'});
+      get(chooser || !intent ? 'intent-step' : 'intent-next').scrollIntoView?.({block: 'nearest'});
       status(text);
     }
     function describeTarget(c) {
@@ -358,6 +361,23 @@
       const mentions = c => Intent.score(intent, c.name) > 0 || formSteps(c, sensitive).steps.some(s => Intent.score(intent, s.name) > 0) || (c.submit && Intent.score(intent, c.submit) > 0);
       return forms.find(c => mentions(c)) || forms.find(inUse) || null;
     }
+    // Whether a required field has an answer, without reading what it holds: the browser's validity flag for native
+    // required fields, the checked state for choices, and for fields marked only with aria-required, whether the
+    // person edited them in this page (the event, not its content).
+    const edited = new WeakSet();
+    function answered(step, form) {
+      const el = step.el;
+      if (el.matches('input[type="radio"]') && el.name) {
+        const group = (form.form ? fieldsOf(form.form) : form.loose).filter(r => r.matches('input[type="radio"]') && r.name === el.name);
+        return group.some(r => r.required) ? !el.validity.valueMissing : group.some(r => r.checked);
+      }
+      if (el.matches('input[type="checkbox"]')) return el.required ? !el.validity.valueMissing : el.checked;
+      if (el.required) return !el.validity.valueMissing;
+      return edited.has(el);
+    }
+    const markEdited = event => { if (event.isTrusted && !event.composedPath().includes(host) && event.target?.matches?.(FIELD)) edited.add(event.target); };
+    document.addEventListener('input', markEdited, {capture: true, signal});
+    document.addEventListener('change', markEdited, {capture: true, signal});
     function intentStep({focus = true} = {}) {
       if (!intent) { askIntent(); return; }
       const label = Intent.INTENTS[intent].label;
@@ -366,8 +386,7 @@
       const form = relatedForm();
       if (form) {
         const {steps: fields, submit} = formSteps(form, sensitive);
-        // Only the browser's own validity flags are used: they say whether a required field is empty, never what it holds.
-        const pending = fields.find(s => s.invalid) || fields.find(s => s.required && s.el.validity?.valueMissing);
+        const pending = fields.find(s => s.invalid) || fields.find(s => s.required && !answered(s, form));
         const guide = {label: 'Ver todos los campos, uno por uno', go: () => { get('tools').open = true; guideForm(form, false); }};
         if (pending) {
           highlight(pending.el, focus);
@@ -377,9 +396,15 @@
           showIntentStep(text, 'Cuando lo completes, tocá «Siguiente paso».', [guide], false);
         } else {
           const button = [...(form.form?.querySelectorAll('button:not([type="button"]):not([type="reset"]),input[type="submit"]') || [])].find(visible);
-          if (button) highlight(button, false);
-          showIntentStep(`Los campos obligatorios de ${describeForm(form)} ya tienen respuesta. Revisá tus datos${submit ? ` y, cuando estés de acuerdo, vos decidís si usar «${submit}»` : ''}.`,
-            Intent.explain({kind: 'submit'}), [guide], false);
+          if (button?.matches(':disabled,[aria-disabled="true"]')) {
+            clearHighlight();
+            showIntentStep(`Los campos obligatorios de ${describeForm(form)} ya tienen respuesta, pero el botón «${submit}» todavía no está disponible: el sitio lo tiene desactivado. Revisá si falta algún dato o si hay un aviso del sitio.`,
+              'NAVEGA-IA no puede activarlo ni sabe cuándo el sitio lo habilitará.', [guide], false);
+          } else {
+            if (button) highlight(button, false);
+            showIntentStep(`Los campos obligatorios de ${describeForm(form)} ya tienen respuesta. Revisá tus datos${submit ? ` y, cuando estés de acuerdo, vos decidís si usar «${submit}»` : ''}.`,
+              Intent.explain({kind: 'submit'}), [guide], false);
+          }
         }
         used('intent');
         return;
