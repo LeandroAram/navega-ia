@@ -394,7 +394,7 @@
     function loginPage() { return [...document.querySelectorAll('input[type="password"]')].some(visible); }
     // Several controls with the same name (one «Sacar turno» per row): the person chooses which one, by the row they belong to.
     const rowOf = el => el.closest('tr,li,article,[role="row"],[role="listitem"]') || el.parentElement;
-    const contextOf = c => clip((rowOf(c.el)?.innerText || '').replace(c.name, ' '), 140);
+    const rowText = c => (rowOf(c.el)?.innerText || '').replace(c.name, ' ').replace(/\s+/g, ' ').trim();
     let choiceItems = [];
     function siteFilters(el) {
       let scope = rowOf(el);
@@ -404,7 +404,8 @@
     }
     function renderChoices() {
       const q = Intent.normalize(get('intent-filter').value);  // typed in the panel; never stored
-      const matching = choiceItems.filter(c => !q || Intent.normalize(c.context).includes(q));
+      // Filter on the whole row text; only the label shown is shortened.
+      const matching = choiceItems.filter(c => !q || Intent.normalize(c.full).includes(q));
       get('intent-count').textContent = `${matching.length} de ${choiceItems.length} opciones visibles en esta pantalla.`;
       const filters = siteFilters(choiceItems[0].el).map(f => ({label: `Usar el filtro del sitio: ${f.kind} «${f.name}»`, go: () => {
         highlight(f.el, true); get('intent-filter-wrap').hidden = true;
@@ -414,7 +415,7 @@
     }
     function chooseAmong(top) {
       clearHighlight();
-      choiceItems = top.map(c => ({...c, context: contextOf(c)}));
+      choiceItems = top.map(c => { const full = rowText(c); return {...c, full, context: clip(full, 140)}; });
       showIntentStep(`Hay ${choiceItems.length} opciones «${top[0].name}» en esta pantalla, una por trámite. ¿Cuál necesitás? Elegila vos: NAVEGA-IA no decide el trámite.`,
         'Si tu trámite no aparece, usá el filtro o el buscador del sitio.', [], true);
       get('intent-filter-wrap').hidden = false; get('intent-filter').value = '';

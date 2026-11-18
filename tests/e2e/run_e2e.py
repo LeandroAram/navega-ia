@@ -602,6 +602,15 @@ def list_states_flow(ctx, worker, url, r):
     names = [b.inner_text() for b in p.locator('#intent-options button').all()]
     r.check('lista: the panel filter narrows the options by row text; the site filter is offered too',
             sum('Pediatría' in n for n in names) == 1 and not any('Odontología' in n for n in names) and any('filtro del sitio' in n for n in names), names)
+    p.locator('#intent-filter').fill('vacunacion')
+    names = [b.inner_text() for b in p.locator('#intent-options button').all()]
+    r.check('lista: the filter searches the whole row, beyond the shortened label', sum('Pediatría' in n for n in names) == 1, names)
+    expand(p, 'details:has(#obs-consent)')
+    p.locator('#obs-consent').check()
+    p.locator('#obs-start').click()
+    page.mouse.click(5, 300)
+    ok, text = wait_text(p.locator('#obs-status'), 'Midiendo')
+    r.check('lista: a completed progress indicator on the page is not taken as loading (measurement runs)', ok, text)
     p.locator('#intent-options button', has_text='Pediatría').click()
     step = p.locator('#intent-step').inner_text()
     marked_row = page.evaluate("document.querySelector('[data-navega-focus]')?.closest('tr')?.innerText || ''")
