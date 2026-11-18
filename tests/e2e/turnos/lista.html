@@ -1,0 +1,24 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="common.js"></script><style>body{font:18px/1.5 system-ui;max-width:900px;margin:0 auto;padding:0 16px}header{border-bottom:2px solid #345;padding:8px 0}nav a{margin-right:16px}.sim{background:#ffe9a8;padding:6px 10px;font-weight:700}label{display:block;margin-top:12px}input,select{font:inherit;min-width:260px}.card{border:1px solid #999;border-radius:8px;padding:8px 14px;margin:12px 0}</style><title>Lista de trámites — Centro de Salud Ejemplo (simulación)</title></head><body><p class="sim">SIMULACIÓN para pruebas de NAVEGA-IA. No es un servicio real: no se envía ni se guarda nada.</p><header><strong>Centro de Salud Ejemplo</strong><nav aria-label="Principal"><a href="index.html">Inicio</a><a href="servicios.html">Servicios</a><a href="index.html#contacto">Contacto</a></nav><form role="search" action="index.html"><label for="q">Buscar en el sitio</label><input id="q" name="q" type="search"><button>Buscar</button></form></header>
+<main><h1>Turnos por trámite</h1>
+<p>Elegí tu trámite en la lista. Simulación de una lista que el sitio carga después de abrir la página.</p>
+<label for="filtro">Buscá por nombre del trámite</label> <input id="filtro" type="search">
+<div id="estado"></div>
+<table id="tabla"><thead><tr><th>Área</th><th>Trámite</th></tr></thead><tbody></tbody></table>
+</main>
+<script>
+const estado = new URLSearchParams(location.search).get('estado') || 'lista';
+const box = document.getElementById('estado'), body = document.querySelector('#tabla tbody');
+const filas = [['Clínica médica', 'Control general'], ['Pediatría', 'Control de niñas y niños'], ['Odontología', 'Primera consulta'], ['Salud mental', 'Admisión']];
+function mostrar(rows) {
+  body.innerHTML = rows.map(([area, t], i) => '<tr><td>' + area + '</td><td><strong>' + t + '</strong><br><a href="solicitar.html?tramite=' + i + '">Sacar turno</a></td></tr>').join('');
+}
+if (estado !== 'lista-ya') { box.setAttribute('aria-busy', 'true'); box.textContent = 'Cargando trámites…'; }
+const listo = {lista: 2500, error: 2500, vacia: 2500, lenta: null, 'lista-ya': 0}[estado];
+if (estado === 'lista-ya') mostrar(filas);
+else if (listo !== null) setTimeout(() => {
+  box.removeAttribute('aria-busy');
+  if (estado === 'error') { box.setAttribute('role', 'alert'); box.textContent = 'No se pudo cargar la lista. Intentá de nuevo más tarde.'; }
+  else if (estado === 'vacia') { box.textContent = ''; body.innerHTML = '<tr><td colspan="2">No se encontraron resultados</td></tr>'; }
+  else { box.textContent = ''; mostrar(filas); }
+}, listo);
+</script></body></html>

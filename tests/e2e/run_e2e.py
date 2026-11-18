@@ -525,13 +525,14 @@ def turnos_flow(ctx, worker, url, r):
               ('DNI', lambda: page.locator('#dni').fill('00000000')),
               ('Teléfono', lambda: page.locator('#telefono').fill('0000000000')),
               ('Obra social (escribí «ninguna» si no tenés)', lambda: page.locator('#obra').fill('ninguna'))]
-    order_ok, empty_ok, enabled_ok, seen = True, True, True, []
+    order_ok, empty_ok, enabled_ok, group_ok, seen = True, True, True, True, []
     for name, act in person:
         step = p.locator('#intent-step').inner_text()
         seen.append(step)
         order_ok &= f'«{name}»' in step
         enabled_ok &= page.evaluate("() => !document.querySelector('[data-navega-focus]').disabled")
-        empty_ok &= page.evaluate("() => { const el = document.querySelector('[data-navega-focus]'); return el.type === 'radio' ? !document.querySelector(`input[name='${el.name}']:checked`) : !el.value; }")
+        group_ok &= name not in ('Día', 'Modalidad') or (page.evaluate("document.querySelector('[data-navega-focus]').tagName") == 'FIELDSET' and 'cualquiera de las opciones disponibles' in step)
+        empty_ok &= page.evaluate("() => { const el = document.querySelector('[data-navega-focus]'); if (el.matches('fieldset')) return !el.querySelector('input:checked'); return el.type === 'radio' ? !document.querySelector(`input[name='${el.name}']:checked`) : !el.value; }")
         act()  # the person fills in fictitious data in the simulation
         p.locator('#intent-next').click()
     r.check('turnos: each «Siguiente paso» points to the next required field (a read-only prefilled field is skipped)', order_ok, ' / '.join(s.split('Siguiente paso: ')[-1][:40] for s in seen))
@@ -539,7 +540,8 @@ def turnos_flow(ctx, worker, url, r):
     r.check('turnos: fields and groups marked only with aria-required are recommended as next step, not skipped',
             len(aria) == 2 and all('Siguiente paso:' in s for s in aria), aria)
     r.check('turnos: NAVEGA-IA never filled a field (each was empty when highlighted)', empty_ok)
-    r.check('turnos: the highlighted option of a choice group is an available one, never a disabled one', enabled_ok)
+    r.check('turnos: no disabled control is highlighted', enabled_ok)
+    r.check('turnos: a choice group is highlighted as a whole and the panel says any available option is fine', group_ok)
     step = p.locator('#intent-step').inner_text()
     r.check('turnos: at the end it stops before the final submission and leaves the decision to the person',
             '«Confirmar turno»' in step and 'vos decidís' in step and 'no lo pulsa' in p.locator('#intent-limit').inner_text()
@@ -562,43 +564,118 @@ def turnos_flow(ctx, worker, url, r):
     page.close()
 
 
+def list_states_flow(ctx, worker, url, r):
+    """Simulated list that the site loads later: loading, error, empty, too slow, and available (the person chooses)."""
+    base = url + 'tests/e2e/turnos/lista.html'
+    for estado, expect in (('error', 'error al cargar'), ('vacia', 'está vacía')):
+        page = ctx.new_page()
+        page.goto(f'{base}?estado={estado}')
+        activate(worker, page)
+        p = panel(page)
+        p.locator('#intent-turno').click()
+        loading = p.locator('#intent-step').inner_text()
+        ok, step = wait_text(p.locator('#intent-step'), expect, timeout=12)
+        r.check(f'lista ({estado}): while loading it waits and says so, then reports the state; nothing highlighted',
+                'todavía está cargando' in loading and ok and not page.evaluate(HIGHLIGHTED), f'{loading} -> {step}')
+        page.close()
+    page = ctx.new_page()
+    page.goto(f'{base}?estado=lenta')
+    activate(worker, page)
+    p = panel(page)
+    start_measuring(p, page)
+    ok, text = wait_text(p.locator('#obs-status'), 'el sitio está cargando', timeout=6)
+    r.check('lista (lenta): while the site is loading, measurement is suspended (the wait is not difficulty)', ok, text)
+    p.locator('#intent-turno').click()
+    ok, step = wait_text(p.locator('#intent-step'), 'sigue cargando después de 15 s', timeout=25)
+    r.check('lista (lenta): the wait is bounded; after 15 s it says the site is still loading and offers options',
+            ok and p.locator('#intent-options button').count() >= 1, step)
+    page.close()
+    page = ctx.new_page()
+    page.goto(f'{base}?estado=lista')
+    activate(worker, page)
+    p = panel(page)
+    p.locator('#intent-turno').click()
+    ok, step = wait_text(p.locator('#intent-step'), '¿Cuál necesitás?', timeout=12)
+    r.check('lista: once loaded, several «Sacar turno» ask the person to choose; nothing is chosen for them',
+            ok and 'Hay 4 opciones' in step and not page.evaluate(HIGHLIGHTED), step)
+    p.locator('#intent-filter').fill('pedia')
+    names = [b.inner_text() for b in p.locator('#intent-options button').all()]
+    r.check('lista: the panel filter narrows the options by row text; the site filter is offered too',
+            sum('Pediatría' in n for n in names) == 1 and not any('Odontología' in n for n in names) and any('filtro del sitio' in n for n in names), names)
+    p.locator('#intent-options button', has_text='Pediatría').click()
+    step = p.locator('#intent-step').inner_text()
+    marked_row = page.evaluate("document.querySelector('[data-navega-focus]')?.closest('tr')?.innerText || ''")
+    r.check('lista: the chosen row\'s control is highlighted, with its context', 'Pediatría' in marked_row and 'de «Pediatría' in step, step)
+    page.close()
+
+
 def real_turnos_flow(ctx, worker, r):
-    """Real public site, read only: objective, pertinent control, where it leads. Nothing is typed or sent."""
+    """Real public site, up to the Mi Argentina login. Nothing is typed or sent; no session is started."""
     page = ctx.new_page()
     page.goto('https://www.argentina.gob.ar/turnos', wait_until='domcontentloaded', timeout=45000)
-    time.sleep(3)
     page.evaluate("window.__submits = 0; document.addEventListener('submit', e => { window.__submits++; e.preventDefault(); }, true)")
     activate(worker, page)
     p = panel(page)
     p.locator('#intent-turno').click()
+    ok, step = wait_text(p.locator('#intent-step'), '¿Cuál necesitás?', timeout=20)
+    r.check('argentina.gob.ar/turnos: the list of trámites is recognized; the person is asked to choose (nothing highlighted)',
+            ok and not page.evaluate(HIGHLIGHTED), step)
+    ok, text = start_measuring(p, page)
+    for _ in range(4):
+        page.locator('main h1').first.click()
+        time.sleep(0.7)
+    for target in ('#a', '#b', '#a', '#b'):
+        page.evaluate("h => { location.hash = h; }", target)
+        time.sleep(0.4)
+    page.go_back()
+    time.sleep(0.4)
+    for y in (900, 0, 1200, 0, 900, 0):
+        page.mouse.wheel(0, y - page.evaluate('scrollY'))
+        time.sleep(0.5)
+    shown = wait_offer(p)
+    r.check('argentina.gob.ar/turnos: combined difficulty signals produce the automatic offer', shown, p.locator('#obs-signals').inner_text())
+    if shown:
+        p.locator('#offer-yes').click()
+    ok, step = wait_text(p.locator('#intent-step'), '¿Cuál necesitás?', timeout=10)
+    first = p.locator('#intent-options button').first.inner_text()
+    word = next((w for w in first.split() if len(w) > 6), first.split()[0])
+    p.locator('#intent-filter').fill(word)
+    try:
+        p.locator('#intent-options button').first.click(timeout=8000)
+    except Exception:
+        r.shot(page, 'real-debug')
+        print('DEBUG', word, '|', p.locator('#intent-out').inner_text()[:600], '|', p.locator('#intent-options').inner_html()[:300])
+        raise
     step, limit = p.locator('#intent-step').inner_text(), p.locator('#intent-limit').inner_text()
-    marked = page.evaluate(HIGHLIGHTED)
-    honest = ('No encontramos' in step and not marked) or (len(marked) == 1 and 'turno' in marked[0].lower() and 'Siguiente paso' in step)
-    r.check('argentina.gob.ar/turnos: objective step names a real control or says it found none', honest, f'{step} | {limit} | {marked}')
-    href = page.evaluate("() => document.querySelector('[data-navega-focus]')?.href || ''")
-    if href:
-        r.check('argentina.gob.ar/turnos: the explanation matches where the link leads',
-                ('otro sitio' in limit) == (not href.startswith('https://www.argentina.gob.ar/')), f'{href} | {limit}')
-    r.shot(page, 'real-argentina-turnos')
-    r.check('argentina.gob.ar/turnos: nothing was submitted', page.evaluate('window.__submits') == 0)
-    if not href or 'otro sitio' not in limit:
-        page.close()
-        return
-    # The person follows the link to the other site: the assistance does not follow by itself, as explained.
-    page.goto(href, wait_until='domcontentloaded', timeout=45000)
-    time.sleep(3)
-    session = storage(worker, 'session')
-    r.check('turnos.argentina.gob.ar: after leaving the site, no panel and no stored objective',
-            panel(page).count() == 0 and not any(k.startswith('assist:') for k in session), session)
-    page.evaluate("window.__submits = 0; document.addEventListener('submit', e => { window.__submits++; e.preventDefault(); }, true)")
-    activate(worker, page)
-    p = panel(page)
-    p.locator('#intent-turno').click()
-    step, limit, marked = p.locator('#intent-step').inner_text(), p.locator('#intent-limit').inner_text(), page.evaluate(HIGHLIGHTED)
-    honest = ('No encontramos' in step and not marked) or (len(marked) == 1 and 'Siguiente paso' in step)
-    r.check('turnos.argentina.gob.ar: re-activated, the objective step names a real control or says it found none', honest, f'{step} | {limit} | {marked}')
-    r.shot(page, 'real-turnos-argentina')
-    r.check('turnos.argentina.gob.ar: nothing typed or submitted', page.evaluate('window.__submits') == 0)
+    href = page.evaluate("document.querySelector('[data-navega-focus]')?.href || ''")
+    r.check('argentina.gob.ar/turnos: after accepting and choosing, a real «Sacar turno» of that row is highlighted',
+            'seleccionTurno' in href and 'Sacar turno' in step, f'{step} | {href}')
+    r.check('argentina.gob.ar/turnos: it explains the other site, the new tab, how to re-activate and that login is next',
+            all(t in limit for t in ('turnos.argentina.gob.ar', 'pestaña nueva', 'Activar en esta página', 'Mi Argentina')), limit)
+    r.shot(page, 'real-1-tramite-elegido')
+    with ctx.expect_page() as popup:
+        page.locator('[data-navega-focus]').click()  # the person uses the highlighted link
+    login = popup.value
+    try:
+        login.wait_for_url('**://id.argentina.gob.ar/**', timeout=45000)  # turnos.argentina.gob.ar → mi.argentina.gob.ar → id.argentina.gob.ar
+    except Exception:
+        pass
+    login.wait_for_load_state('domcontentloaded')
+    time.sleep(2)
+    r.check('Mi Argentina: the route reaches the login page (id.argentina.gob.ar)', 'id.argentina.gob.ar' in login.url, login.url[:80])
+    r.check('the original tab keeps the assistance; the new tab has none until re-activated',
+            panel(page).count() == 1 and panel(login).count() == 0)
+    login.evaluate("window.__submits = 0; document.addEventListener('submit', e => { window.__submits++; e.preventDefault(); }, true)")
+    activate(worker, login)
+    pl = panel(login)
+    pl.locator('#intent-turno').click()
+    step, limit = pl.locator('#intent-step').inner_text(), pl.locator('#intent-limit').inner_text()
+    r.check('Mi Argentina: re-activated, it says this is the login, that the person signs in, and that it is not the appointment yet',
+            'inicio de sesión de Mi Argentina' in step and 'lo hacés vos' in step and 'no es tener el turno' in limit and not login.evaluate(HIGHLIGHTED), f'{step} | {limit}')
+    r.shot(login, 'real-2-mi-argentina')
+    r.check('Mi Argentina: nothing typed or submitted', login.evaluate("window.__submits") == 0 and
+            login.evaluate("[...document.querySelectorAll('input')].every(i => !i.value || i.type === 'hidden')"))
+    login.close()
     page.close()
 
 
@@ -628,6 +705,7 @@ def main():
             form_choice_flow(ctx, worker, url, r)
             lab_flow(ctx, url, r)
         turnos_flow(ctx, worker, url, r)
+        list_states_flow(ctx, worker, url, r)
         if args.external:
             real_turnos_flow(ctx, worker, r)
             if not args.only_turnos:
