@@ -365,10 +365,11 @@
     // required fields, the checked state for choices, and for fields marked only with aria-required, whether the
     // person edited them in this page (the event, not its content).
     const edited = new WeakSet();
+    const radios = (el, form) => (form.form ? fieldsOf(form.form) : form.loose).filter(r => r.matches('input[type="radio"]') && r.name === el.name);
     function answered(step, form) {
       const el = step.el;
       if (el.matches('input[type="radio"]') && el.name) {
-        const group = (form.form ? fieldsOf(form.form) : form.loose).filter(r => r.matches('input[type="radio"]') && r.name === el.name);
+        const group = radios(el, form);
         return group.some(r => r.required) ? !el.validity.valueMissing : group.some(r => r.checked);
       }
       if (el.matches('input[type="checkbox"]')) return el.required ? !el.validity.valueMissing : el.checked;
@@ -387,7 +388,9 @@
       if (form) {
         const {steps: fields, submit} = formSteps(form, sensitive);
         // Read-only or disabled fields are the site's to fill: the person cannot answer them, so they are never the next step.
-        const pending = fields.find(s => s.invalid) || fields.find(s => s.required && !s.el.matches(':disabled,[readonly]') && !answered(s, form));
+        // A choice group is unavailable only when all its options are.
+        const unavailable = s => s.el.matches('input[type="radio"]') && s.el.name ? radios(s.el, form).every(r => r.matches(':disabled')) : s.el.matches(':disabled,[readonly]');
+        const pending = fields.find(s => s.invalid) || fields.find(s => s.required && !unavailable(s) && !answered(s, form));
         const guide = {label: 'Ver todos los campos, uno por uno', go: () => { get('tools').open = true; guideForm(form, false); }};
         if (pending) {
           highlight(pending.el, focus);
