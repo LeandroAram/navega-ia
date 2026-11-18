@@ -378,8 +378,9 @@
       // A progress bar means loading only while it is indeterminate or not yet full (step indicators can stay at 100 %).
       const pending = bar => !bar.hasAttribute('aria-valuenow') || Number(bar.getAttribute('aria-valuenow')) < Number(bar.getAttribute('aria-valuemax') || 100);
       if (shown('[aria-busy="true"]').length || shown('[role="progressbar"],progress').some(pending)) return 'loading';
-      // Full-page loading screens («Cargando información…») have little text.
-      if (document.body.textContent.length < 4000 && Intent.LOADING.test(document.body.innerText || '')) return 'loading';
+      // Full-page loading screens («Cargando información…») show little visible text (scripts are not counted).
+      const text = document.body.innerText || '';
+      if (text.length < 600 && Intent.LOADING.test(text)) return 'loading';
       const leaves = shown('[role="alert"],[role="status"],td,li,p,h1,h2,h3,div:not(:has(*))').filter(e => e.textContent.length < 300);
       if (leaves.some(e => Intent.ERROR.test(e.textContent))) return 'error';
       if (leaves.some(e => Intent.EMPTY.test(e.textContent))) return 'empty';
