@@ -538,6 +538,13 @@ def turnos_flow(ctx, worker, url, r):
             and page.evaluate(HIGHLIGHTED) == ['Confirmar turno'], step)
     r.check('turnos: nothing was submitted', page.evaluate('window.__submits') == 0)
     r.shot(page, 'turnos-7-antes-del-envio')
+    # A radio group marked only with aria-required is still announced as required by the field-by-field guide.
+    page.evaluate("document.querySelectorAll('input[name=dia]').forEach(r => { r.required = false; r.setAttribute('aria-required', 'true'); })")
+    expand(p, '#tools')
+    p.locator('#h-form').click()
+    while '«Día»' not in p.locator('#form-step').inner_text() and p.locator('#form-next').is_enabled():
+        p.locator('#form-next').click()
+    r.check('turnos: a radio group with aria-required is announced as required', '«Día» (obligatorio)' in p.locator('#form-step').inner_text(), p.locator('#form-step').inner_text())
     page.close()
 
 
