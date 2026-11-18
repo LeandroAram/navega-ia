@@ -386,7 +386,7 @@
       const ranked = pageMap().controls.filter(el => !el.matches(FIELD) && !el.closest('[role="search"]'))
         .map(el => ({el, name: nameOf(el), kind: kindOf(el)}))
         .map(c => ({...c, score: Intent.score(intent, c.name), dest: Intent.destination(c.el, here)}))
-        .filter(c => c.score > 0 && c.dest.kind !== 'self')
+        .filter(c => c.score > 0 && c.dest.kind !== 'self' && !c.el.matches(':disabled,[aria-disabled="true"]'))
         // Same site first: it keeps the assistance; other sites and WhatsApp come after.
         .sort((a, b) => b.score - a.score || Intent.reach(a.dest) - Intent.reach(b.dest))
         .filter(c => { const k = c.name + '|' + (c.el.getAttribute('href') || ''); if (seen.has(k)) return false; seen.add(k); return true; });

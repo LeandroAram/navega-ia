@@ -446,6 +446,7 @@ def turnos_flow(ctx, worker, url, r):
     r.check('turnos: the objective is kept when moving to another section of the same site', ok and 'sacar un turno' in p.locator('#intent-now').inner_text(), step)
     r.check('turnos: on arrival the pertinent link is highlighted, not «Turnos de otros organismos» or WhatsApp',
             page.evaluate(HIGHLIGHTED) == ['Turnos'], page.evaluate(HIGHLIGHTED))
+    r.check('turnos: a disabled «Sacar turno» button is not recommended', 'Sacar turno' not in p.locator('#intent-options').inner_text())
     r.check('turnos: the explanation says where the link leads (same site)', 'otra sección de este sitio' in p.locator('#intent-limit').inner_text(),
             p.locator('#intent-limit').inner_text())
     page.mouse.click(5, 300)
@@ -514,6 +515,9 @@ def turnos_flow(ctx, worker, url, r):
     ok, step = wait_text(p.locator('#intent-step'), 'Especialidad', timeout=10)
     r.check('turnos: on the request form, the appointment form is guided (not the site search)', ok and 'Solicitar turno' in step, step)
     r.shot(page, 'turnos-6-formulario')
+    p.locator('#intent-options button', has_text='Ver todos los campos').click()
+    r.check('turnos: «Ver todos los campos» opens the field-by-field guide', p.locator('#form-out').is_visible(), p.locator('#form-step').inner_text())
+    p.locator('#intent-next').click()
     person = [('Especialidad', lambda: page.locator('#especialidad').select_option('Pediatría')),
               ('Día', lambda: page.locator('input[value="lunes"]').check()),
               ('Nombre y apellido', lambda: page.locator('#nombre').fill('Persona de Prueba')),
