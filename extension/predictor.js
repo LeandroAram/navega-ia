@@ -43,7 +43,8 @@
     if (state.suppressed) reason = 'suppressed';
     else if (raw.window_ms < POLICY.min_window_ms) reason = 'short_window';
     else if (state.lastOfferAt !== null && state.lastOfferAt !== undefined && state.now - state.lastOfferAt < POLICY.cooldown_ms) reason = 'cooldown';
-    else if (found.length < POLICY.min_indicators) reason = 'insufficient_evidence';
+    // A pause is never evidence by itself: it can be calm reading. Only action indicators count.
+    else if (found.filter(i => i !== 'long_pause').length < POLICY.min_indicators) reason = 'insufficient_evidence';
     else if (need < limit) reason = 'below_threshold';
     return {offer: reason === 'offer', reason, need, threshold: limit, probs, indicators: found};
   }

@@ -30,6 +30,8 @@ assert.equal(P.decide(model, {...stuck, window_ms: 10000, longest_gap_ms: 5000},
 // A single long pause, or a single repeated click, is not enough evidence.
 assert.equal(P.decide(model, {...calm, longest_gap_ms: 29000}, {now: 60000, lastOfferAt: null}).reason, 'insufficient_evidence');
 assert.equal(P.decide(model, {...calm, repeat_clicks: 3}, {now: 60000, lastOfferAt: null}).reason, 'insufficient_evidence');
+// Calm reading: long pauses plus scrolling up and down is still not combined evidence of difficulty.
+assert.equal(P.decide(model, {...calm, longest_gap_ms: 25000, scroll_groups: 6, scroll_reversals: 3}, {now: 60000, lastOfferAt: null}).reason, 'insufficient_evidence');
 assert.equal(P.threshold(model, 5), P.POLICY.threshold_max);
 for (const type of ['tree', 'majority']) assert.throws(() => P.probabilities({...model, type}, f));
 assert.throws(() => P.probabilities(model, {}), /missing feature/);

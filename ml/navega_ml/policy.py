@@ -48,7 +48,7 @@ def decide(model, raw, state):
         reason = 'short_window'
     elif last is not None and state['now'] - last < POLICY['cooldown_ms']:
         reason = 'cooldown'
-    elif len(found) < POLICY['min_indicators']:
+    elif len([i for i in found if i != 'long_pause']) < POLICY['min_indicators']:  # a pause alone is never evidence
         reason = 'insufficient_evidence'
     elif need < limit:
         reason = 'below_threshold'
