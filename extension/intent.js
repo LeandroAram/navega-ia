@@ -49,14 +49,17 @@
     if (a.hasAttribute('download')) return {kind: 'download'};
     const base = new URL(here);
     if (url.origin !== base.origin) return {kind: 'external', host: url.hostname, blank};
-    if (url.pathname === base.pathname && url.search === base.search) return {kind: url.hash === base.hash ? 'self' : 'page', blank};
+    // A link to this same page without its own fragment only reloads it, whatever fragment the page shows now.
+    if (url.pathname === base.pathname && url.search === base.search) return {kind: url.hash && url.hash !== base.hash ? 'page' : 'self', blank};
     return {kind: 'same', blank};
   }
   const LIMITS = {
     same: 'Lleva a otra sección de este sitio. NAVEGA-IA sigue con vos y recuerda tu objetivo.',
     page: 'Actúa en esta misma página.',
     self: 'Vuelve a cargar esta misma página.',
-    external: d => `Lleva a otro sitio (${d.host}). Allí NAVEGA-IA no sigue sola: tocá el icono de NAVEGA-IA y «Activar en esta página», y volvé a indicar tu objetivo.`,
+    external: d => d.blank
+      ? `Lleva a otro sitio (${d.host}) y se abre en una pestaña nueva. Esta pestaña conserva la asistencia; en la nueva NAVEGA-IA no está activa: tocá el icono de NAVEGA-IA, «Activar en esta página», y volvé a indicar tu objetivo.`
+      : `Lleva a otro sitio (${d.host}). Allí la asistencia se interrumpe: tocá el icono de NAVEGA-IA, «Activar en esta página», y volvé a indicar tu objetivo.`,
     whatsapp: 'Abre WhatsApp. NAVEGA-IA no puede acompañarte dentro de WhatsApp; ahí la conversación es con el servicio.',
     phone: 'Inicia una llamada telefónica. NAVEGA-IA no puede acompañar la llamada.',
     mail: 'Abre tu programa de correo. NAVEGA-IA no puede acompañar ahí.',
@@ -66,11 +69,25 @@
   };
   function explain(d) {
     const text = typeof LIMITS[d.kind] === 'function' ? LIMITS[d.kind](d) : LIMITS[d.kind];
-    return d.blank ? text + ' Se abre en una pestaña nueva.' : text;
+    return d.blank && d.kind !== 'external' ? text + ' Se abre en una pestaña nueva.' : text;
+  }
+  // What a site shows while it is not ready. Matched on short visible texts only, to tell the person what is happening.
+  const LOADING = /\bcargando\b/i;
+  const ERROR = /(no se pudo|no pudimos|ocurri[oó] un error|error al cargar|servicio no disponible|intent[aá] (de )?nuevo m[aá]s tarde)/i;
+  const EMPTY = /(no se encontraron|sin resultados|no hay (resultados|turnos|tr[aá]mites|opciones)|ning[uú]n (dato|resultado))/i;
+  // Site-specific knowledge, observed on the given date. It explains what comes next on that site; it is not general compatibility.
+  const SITE_RULES = [
+    {host: 'www.argentina.gob.ar', path: /^\/turnos\/?$/, observed: '2026-11-18',
+      note: 'En este sitio (observado el 18-11-2026), «Sacar turno» abre turnos.argentina.gob.ar, que lleva al ingreso de Mi Argentina (id.argentina.gob.ar). Iniciar sesión lo hacés vos.'},
+    {host: 'id.argentina.gob.ar', path: /^\/ingresar/, observed: '2026-11-18', login: 'Mi Argentina'}
+  ];
+  function siteRule(href) {
+    let u; try { u = new URL(href); } catch { return null; }
+    return SITE_RULES.find(r => r.host === u.hostname && r.path.test(u.pathname)) || null;
   }
   const REACH = {page: 0, same: 0, submit: 1, external: 2, download: 3, phone: 4, mail: 4, whatsapp: 5, unknown: 6};
   const reach = d => REACH[d.kind] ?? 6;
-  const api = {INTENTS, normalize, parse, score, destination, explain, reach};
+  const api = {INTENTS, normalize, parse, score, destination, explain, reach, LOADING, ERROR, EMPTY, SITE_RULES, siteRule};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else globalThis.NavegaIntent = api;
 })();
