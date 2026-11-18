@@ -533,7 +533,7 @@ def turnos_flow(ctx, worker, url, r):
         empty_ok &= page.evaluate("() => { const el = document.querySelector('[data-navega-focus]'); return el.type === 'radio' ? !document.querySelector(`input[name='${el.name}']:checked`) : !el.value; }")
         act()  # the person fills in fictitious data in the simulation
         p.locator('#intent-next').click()
-    r.check('turnos: each «Siguiente paso» points to the next required field', order_ok, ' / '.join(s.split('Siguiente paso: ')[-1][:40] for s in seen))
+    r.check('turnos: each «Siguiente paso» points to the next required field (a read-only prefilled field is skipped)', order_ok, ' / '.join(s.split('Siguiente paso: ')[-1][:40] for s in seen))
     aria = [s for s in seen if '«Modalidad»' in s or '«Obra social' in s]
     r.check('turnos: fields and groups marked only with aria-required are recommended as next step, not skipped',
             len(aria) == 2 and all('Siguiente paso:' in s for s in aria), aria)

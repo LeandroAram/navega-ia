@@ -386,7 +386,8 @@
       const form = relatedForm();
       if (form) {
         const {steps: fields, submit} = formSteps(form, sensitive);
-        const pending = fields.find(s => s.invalid) || fields.find(s => s.required && !answered(s, form));
+        // Read-only or disabled fields are the site's to fill: the person cannot answer them, so they are never the next step.
+        const pending = fields.find(s => s.invalid) || fields.find(s => s.required && !s.el.matches(':disabled,[readonly]') && !answered(s, form));
         const guide = {label: 'Ver todos los campos, uno por uno', go: () => { get('tools').open = true; guideForm(form, false); }};
         if (pending) {
           highlight(pending.el, focus);
