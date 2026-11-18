@@ -520,17 +520,23 @@ def turnos_flow(ctx, worker, url, r):
     p.locator('#intent-next').click()
     person = [('Especialidad', lambda: page.locator('#especialidad').select_option('Pediatría')),
               ('Día', lambda: page.locator('input[value="lunes"]').check()),
+              ('Modalidad', lambda: page.locator('input[value="video"]').check()),
               ('Nombre y apellido', lambda: page.locator('#nombre').fill('Persona de Prueba')),
               ('DNI', lambda: page.locator('#dni').fill('00000000')),
-              ('Teléfono', lambda: page.locator('#telefono').fill('0000000000'))]
-    order_ok, empty_ok = True, True
+              ('Teléfono', lambda: page.locator('#telefono').fill('0000000000')),
+              ('Obra social (escribí «ninguna» si no tenés)', lambda: page.locator('#obra').fill('ninguna'))]
+    order_ok, empty_ok, seen = True, True, []
     for name, act in person:
         step = p.locator('#intent-step').inner_text()
+        seen.append(step)
         order_ok &= f'«{name}»' in step
-        empty_ok &= page.evaluate("() => { const el = document.querySelector('[data-navega-focus]'); return el.type === 'radio' ? !document.querySelector('input[name=dia]:checked') : !el.value; }")
+        empty_ok &= page.evaluate("() => { const el = document.querySelector('[data-navega-focus]'); return el.type === 'radio' ? !document.querySelector(`input[name='${el.name}']:checked`) : !el.value; }")
         act()  # the person fills in fictitious data in the simulation
         p.locator('#intent-next').click()
-    r.check('turnos: each «Siguiente paso» points to the next required field', order_ok, p.locator('#intent-step').inner_text())
+    r.check('turnos: each «Siguiente paso» points to the next required field', order_ok, ' / '.join(s.split('Siguiente paso: ')[-1][:40] for s in seen))
+    aria = [s for s in seen if '«Modalidad»' in s or '«Obra social' in s]
+    r.check('turnos: fields and groups marked only with aria-required are recommended as next step, not skipped',
+            len(aria) == 2 and all('Siguiente paso:' in s for s in aria), aria)
     r.check('turnos: NAVEGA-IA never filled a field (each was empty when highlighted)', empty_ok)
     step = p.locator('#intent-step').inner_text()
     r.check('turnos: at the end it stops before the final submission and leaves the decision to the person',
@@ -538,6 +544,12 @@ def turnos_flow(ctx, worker, url, r):
             and page.evaluate(HIGHLIGHTED) == ['Confirmar turno'], step)
     r.check('turnos: nothing was submitted', page.evaluate('window.__submits') == 0)
     r.shot(page, 'turnos-7-antes-del-envio')
+    page.evaluate("document.getElementById('confirmar').disabled = true")
+    p.locator('#intent-next').click()
+    step = p.locator('#intent-step').inner_text()
+    r.check('turnos: a disabled submit button is not recommended; the panel says it is not available yet',
+            'todavía no está disponible' in step and not page.evaluate(HIGHLIGHTED), step)
+    page.evaluate("document.getElementById('confirmar').disabled = false")
     # A radio group marked only with aria-required is still announced as required by the field-by-field guide.
     page.evaluate("document.querySelectorAll('input[name=dia]').forEach(r => { r.required = false; r.setAttribute('aria-required', 'true'); })")
     expand(p, '#tools')
