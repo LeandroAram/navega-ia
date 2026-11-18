@@ -10,7 +10,8 @@ popup.html/js ──(activeTab + scripting)──► pestaña: NAVEGA_SCRIPTS (s
   profile.js      perfil funcional: empty/valid/apply/utility/rank
   observation.js  tracker de tiempo activo, contadores, secciones saladas, snapshot schema 2 y su validación
   observation-ui.js  escucha DOM: clics, repetidos, sin efecto, scroll, invalid, popstate, foco, campos sensibles
-  assist.js       mapa de página, búsqueda, guía de formulario, voz, adaptaciones, oferta
+  intent.js       objetivo de la persona (p. ej. turno), pertinencia de controles, destino de enlaces y límites
+  assist.js       mapa de página, búsqueda, guía de formulario, voz, adaptaciones, oferta, siguiente paso del objetivo
                   (la guía sigue el formulario que la persona usó por última vez; si hay varios y ninguno en uso, pregunta cuál)
   content.js      panel en Shadow DOM, consentimiento, integración de todo lo anterior
 background.js (service worker)

@@ -15,9 +15,9 @@ function boot() {
       set:async value=>Object.assign(local,clone(value)),
       remove:async key=>{delete local[key];}
     },session:{
-      get:async key=>data[key]?{[key]:clone(data[key])}:{},
+      get:async keys=>Object.fromEntries([].concat(keys).filter(k=>data[k]).map(k=>[k,clone(data[k])])),
       set:async value=>Object.assign(data,clone(value)),
-      remove:async key=>{delete data[key];}
+      remove:async keys=>{for(const k of [].concat(keys))delete data[k];}
     }},
     tabs:{get:async id=>tabs.get(id),onUpdated:{addListener:fn=>listeners.update=fn},onRemoved:{addListener:fn=>listeners.remove=fn}},
     scripting:{executeScript:async args=>args.func?[{result:alive}]:injections.push(args)}
@@ -71,6 +71,23 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
   const saved=local['navega-profile'];assert.equal(saved.preferences.contrast,true);assert.equal(saved.offers.rejected,1);
   assert.equal((await profileSend('save',{profile:{...tabB,diagnosis:'x'},consent:true})).ok,false);
   await profileSend('erase');assert.equal(local['navega-profile'],undefined);
+  // The objective (an intent code only) keeps the assistance across pages of the same site and ends when leaving it.
+  tabs.set(7,{url:'https://example.org/'});
+  const assistSend=(action,extra={},from=sender('doc4'))=>new Promise(resolve=>listeners.message({channel:'navega-assist',action,...extra},from,resolve));
+  assert.equal((await assistSend('load')).intent,null);
+  assert.equal((await assistSend('save',{intent:'Quiero sacar un turno'})).ok,false,'free text is never stored');
+  assert.equal((await assistSend('save',{intent:'turno'})).ok,true);
+  assert.deepEqual(Object.keys(data),['assist:7']);
+  const before=injections.length;
+  tabs.set(7,{url:'https://example.org/turnos'});listeners.update(7,{status:'complete'},tabs.get(7));await flush();await flush();
+  assert.equal(injections.length,before+1,'an objective alone re-opens the assistance on the same site');
+  assert.equal((await assistSend('load',{},sender('doc5'))).intent,'turno');
+  tabs.set(7,{url:'https://turnos.example.net/'});listeners.update(7,{url:'https://turnos.example.net/'},tabs.get(7));await flush();await flush();
+  assert.equal(data['assist:7'],undefined,'leaving the site ends the objective');assert.equal(injections.length,before+1);
+  tabs.set(7,{url:'https://example.org/'});await assistSend('save',{intent:'turno'});
+  await assistSend('erase');assert.equal(data['assist:7'],undefined);
+  await assistSend('save',{intent:'turno'});listeners.remove(7);await flush();assert.equal(Object.keys(data).length,0);
+  console.log('PASS: objective kept as a code across same-site pages, ended on leaving the site, on close and with the tab.');
   console.log('PASS: profile events from several tabs merged in order, stale copies never overwrite, consent required, erase.');
   console.log('PASS: consent, worker restart, same-origin reinjection, totals and pause restored, stale writes rejected, privacy schema, cross-origin stop, tab close and erase.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

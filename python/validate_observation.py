@@ -23,7 +23,7 @@ def validate(data):
     fields, counts = (FIELDS, COUNTS) if version == 1 else (FIELDS_V2, COUNTS_V2)
     if set(data) != fields:
         raise ValueError('Missing or unexpected fields. Page content is not permitted.')
-    if data['extension_version'] not in (('0.2.0', '0.2.1') if version == 1 else ('0.3.0',)):
+    if data['extension_version'] not in (('0.2.0', '0.2.1') if version == 1 else ('0.3.0', '0.4.0')):
         raise ValueError('Unsupported extension version.')
     if data['origin'] not in ('development', 'synthetic'):
         raise ValueError('Only development or synthetic measurements are supported.')

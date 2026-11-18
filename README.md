@@ -2,7 +2,7 @@
 
 **Asistente inteligente de accesibilidad adaptativa que acompaña a las personas mientras usan páginas web reales compatibles.** No es una página de turnos ni un simulador: la finalidad es facilitar la autonomía digital, no reemplazar a la persona. NAVEGA-IA nunca completa formularios, nunca pulsa ni envía nada por la persona, no ingresa credenciales y no confirma trámites.
 
-Versión actual: **0.3.0 (prueba de desarrollo)**. Lo que sigue describe solo lo implementado y probado técnicamente; lo que no fue validado con personas se indica como tal.
+Versión actual: **0.4.0 (prueba de desarrollo)**. Lo que sigue describe solo lo implementado y probado técnicamente; lo que no fue validado con personas se indica como tal.
 
 ## Qué hace hoy (extensión Chrome/Chromium, Manifest V3)
 
@@ -15,7 +15,8 @@ Se activa con un clic en el ícono, sobre la pestaña actual (`activeTab`): no s
 | **Guía del formulario** | Recorre los campos uno a uno indicando qué pide cada uno y si es obligatorio. Avisa cuando un campo es sensible (contraseña, tarjeta) y que debe completarlo la persona. **No escribe ni envía.** | Sí |
 | **Leer en voz alta** | `speechSynthesis` del navegador, si está disponible. | Sí |
 | **Adaptaciones** | Texto grande, alto contraste, controles grandes, más espaciado y menos movimiento. | Sí, con "Restaurar" |
-| **Oferta automática** | Si el modelo local estima dificultad sostenida, el panel ofrece ayuda con *Aceptar*, *Ahora no* y *No ofrecer en esta pestaña*. | — |
+| **Objetivo («Quiero sacar un turno»)** | La persona indica qué quiere hacer (botón o con sus palabras). NAVEGA-IA busca en la página actual el control pertinente, lo resalta y explica el siguiente paso y a dónde lleva (otra sección, otro sitio, WhatsApp, teléfono, envío). En un formulario de turno señala el siguiente campo obligatorio vacío y se detiene antes del envío. Si no encuentra un paso claro, lo dice y deja elegir. El objetivo se conserva entre páginas del mismo sitio; al salir a otro sitio termina. **No pulsa, no completa datos y no confirma.** | Sí, «Cambiar objetivo» o «Cerrar» |
+| **Oferta automática** | Si el modelo local estima dificultad sostenida con al menos dos señales de acción distintas (una pausa sola nunca cuenta), el panel ofrece ayuda con *Sí*, *Ahora no* y *No ofrecer en esta pestaña*. Con un objetivo indicado, aceptar muestra directamente el siguiente paso. | — |
 | **Pedido manual** | El botón "Necesito ayuda" está siempre disponible, haya o no oferta. | — |
 | **Selección de elementos** | Modo de selección con teclado o puntero para destacar un control (heredado de 0.1). | Sí |
 
@@ -45,7 +46,7 @@ docs/        Documentación técnica y académica
 ## Uso
 
 1. Chrome → `chrome://extensions` → Modo desarrollador → *Cargar descomprimida* → carpeta `extension/`.
-2. Abrir una página compatible → clic en el ícono → *Abrir asistencia en esta página*.
+2. Abrir una página compatible → clic en el ícono → *Activar en esta página*.
 3. Las ayudas funcionan sin medición. Para la oferta automática: aceptar el consentimiento de medición. Para el perfil: aceptar su consentimiento por separado.
 
 ## Pruebas
@@ -55,6 +56,7 @@ for f in tests/*.cjs; do node "$f"; done                 # unitarias JS
 python3 -m unittest discover -s tests -p 'test_*.py'      # validador + pipeline ML + API
 python3 tests/e2e/run_e2e.py --chrome /ruta/a/chrome      # Chrome real, fixture local + NAVEGA-Lab
 python3 tests/e2e/run_e2e.py --external --chrome ...      # además, sitios públicos (solo lectura)
+python3 tests/e2e/run_e2e.py --only-turnos [--external] --chrome ...  # solo el recorrido de turnos (simulación y argentina.gob.ar)
 cd ml && python3 -m navega_ml.train                       # reentrena y regenera extension/model.js
 ```
 

@@ -90,3 +90,13 @@ Se inspeccionaron las páginas públicas de Hospital Virtual Jujuy y trámites d
 5. Preparar y probar Safari/iPhone; documentar por separado Android y aplicaciones nativas.
 
 Fuentes técnicas: https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts y https://developer.apple.com/documentation/safariservices/safari-web-extensions
+
+## 0.4.0 — Recorrido de turnos (en revisión)
+
+Objetivo del incremento: demostrar que, si una persona tiene dificultades para sacar un turno, NAVEGA-IA ofrece ayuda y, al aceptarla, la orienta con un paso concreto en la página real. No se agregaron otras funciones.
+
+- Objetivo explícito («Quiero sacar un turno», botón o texto libre) y siguiente paso: control pertinente resaltado, explicación del destino y de los límites (otro sitio, WhatsApp, envío). Si no hay un paso claro, lo dice y deja elegir.
+- En el formulario de turno: siguiente campo obligatorio vacío, hasta antes del envío final, que decide la persona.
+- El objetivo se conserva entre páginas del mismo sitio y termina al salir del sitio o cerrar el panel.
+- Política de oferta: una pausa nunca cuenta como evidencia; hacen falta dos señales de acción distintas.
+- Pruebas: simulación de un centro de salud (`tests/e2e/turnos/`) y lectura en argentina.gob.ar/turnos. Sin evaluación con personas.
