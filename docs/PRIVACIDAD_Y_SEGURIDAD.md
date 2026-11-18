@@ -9,7 +9,7 @@
 | Perfil funcional | `chrome.storage.local`, solo con consentimiento propio | "Borrar perfil" o desinstalar |
 
 ## Qué nunca se lee ni se guarda
-Valores de campos, texto escrito, contraseñas, códigos, datos bancarios o de tarjeta, mensajes, información médica, URLs completas, búsquedas, contenido de la página. `assist.js` lee la **estructura** (encabezados y nombres de controles) solo para mostrársela a la persona en el momento; no la almacena ni la transmite. La exportación (`exportSummary`) y los validadores rechazan cualquier campo fuera del esquema.
+Valores de campos, texto escrito, contraseñas, códigos, datos bancarios o de tarjeta, mensajes, información médica, URLs completas, búsquedas, contenido de la página. `assist.js` lee la **estructura** (encabezados y nombres de controles) solo para mostrársela a la persona en el momento; no la almacena ni la transmite. La exportación (`exportSummary`) y los validadores rechazan cualquier campo fuera del esquema. El objetivo escrito por la persona («Quiero sacar un turno») no se guarda: solo se conserva el código reconocido (`turno`) en la memoria de sesión de la pestaña mientras siga en el mismo sitio. Para indicar el siguiente campo de un formulario, `assist.js` usa las marcas de validez del navegador (`validity.valueMissing`, `aria-invalid`), que dicen si un campo obligatorio está vacío o con error, nunca qué contiene. Las direcciones de los enlaces se leen solo para explicar a dónde llevan; no se siguen ni se guardan.
 
 ## Lo que NAVEGA-IA no hace
 No completa ni envía formularios, no pulsa controles, no ingresa credenciales, no confirma trámites ni reservas, no opera con dinero, no simula ser la persona, no diagnostica ni clasifica por salud, no se conecta a bases gubernamentales.

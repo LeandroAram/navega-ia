@@ -38,7 +38,7 @@ class ObservationV2Tests(unittest.TestCase):
         counts = dict(clicks=3, repeat_clicks=1, dead_clicks=0, edits=2, scroll_groups=1, scroll_reversals=0,
                       backtracks=0, section_changes=1, revisits=0, invalid_events=0, focus_changes=0)
         window = dict(counts, window_ms=20000, longest_gap_ms=4000)
-        return dict(schema_version=2, extension_version='0.3.0', origin='development', state='paused',
+        return dict(schema_version=2, extension_version='0.4.0', origin='development', state='paused',
                     active_ms=20000, current_gap_ms=0, longest_gap_ms=4000, counts=counts,
                     assist=dict(last_offer_ms=None, suppressed=False), current_window=window)
 
