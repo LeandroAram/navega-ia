@@ -108,7 +108,8 @@
       // A group of radio buttons is one decision.
       if (el.matches('input[type="radio"]') && el.name) { if (seen.has(el.name)) continue; seen.add(el.name); }
       steps.push({el, name: el.matches('input[type="radio"]') ? clip(el.closest('fieldset')?.querySelector('legend')?.innerText || labelOf(el)) : labelOf(el),
-        kind: kindOf(el), required: el.required || el.getAttribute('aria-required') === 'true',
+        // A radio group is required when any of its radios is.
+        kind: kindOf(el), required: el.matches('input[type="radio"]') && el.name ? fields.some(r => r.name === el.name && r.matches('input[type="radio"]') && r.required) : el.required || el.getAttribute('aria-required') === 'true',
         invalid: el.getAttribute('aria-invalid') === 'true' || (el.willValidate && el.validity && !el.validity.valid && el.matches(':user-invalid')),
         sensitive: sensitive(el)});
     }
