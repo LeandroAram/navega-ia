@@ -16,6 +16,8 @@
     const t = normalize(text);
     if (!t) return null;
     for (const [code, intent] of Object.entries(INTENTS)) {
+      // «Cancelar/consultar un turno» is related but is not this objective: not recognized, so nothing is guessed.
+      if (intent.avoid.some(a => t.includes(a))) continue;
       if (intent.words.some(w => t.split(/[^a-z0-9]+/).includes(w)) || intent.phrases.some(p => t.includes(p))) return code;
     }
     return null;

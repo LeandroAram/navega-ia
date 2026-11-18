@@ -5,6 +5,8 @@ assert.equal(I.parse('Quiero sacar un turno'), 'turno');
 assert.equal(I.parse('Necesito una CITA con el médico'), 'turno');
 assert.equal(I.parse('quiero reservar'), 'turno');
 assert.equal(I.parse('pagar una factura'), null);
+assert.equal(I.parse('Quiero cancelar un turno'), null);
+assert.equal(I.parse('consultar mis turnos'), null);
 assert.equal(I.parse(''), null);
 // Pertinent controls: a new appointment ranks above related actions that do not get one.
 assert(I.score('turno', 'Sacar turno') > I.score('turno', 'Turnos'));
