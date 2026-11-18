@@ -365,7 +365,7 @@
         const {steps: fields, submit} = formSteps(form, sensitive);
         // Only the browser's own validity flags are used: they say whether a required field is empty, never what it holds.
         const pending = fields.find(s => s.invalid) || fields.find(s => s.required && s.el.validity?.valueMissing);
-        const guide = {label: 'Ver todos los campos, uno por uno', go: () => guideForm(form, false)};
+        const guide = {label: 'Ver todos los campos, uno por uno', go: () => { get('tools').open = true; guideForm(form, false); }};
         if (pending) {
           highlight(pending.el, focus);
           let text = `Estás en ${describeForm(form)}. Siguiente paso: ${pending.kind} «${pending.name || 'sin etiqueta'}»${pending.required ? ' (obligatorio)' : ''}, resaltado.`;
