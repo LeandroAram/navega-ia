@@ -2,7 +2,7 @@
 
 **Asistente inteligente de accesibilidad adaptativa que acompaña a las personas mientras usan páginas web reales compatibles.** No es una página de turnos ni un simulador: la finalidad es facilitar la autonomía digital, no reemplazar a la persona. NAVEGA-IA nunca completa formularios, nunca pulsa ni envía nada por la persona, no ingresa credenciales y no confirma trámites.
 
-Versión actual: **0.4.0 (prueba de desarrollo)**. Lo que sigue describe solo lo implementado y probado técnicamente; lo que no fue validado con personas se indica como tal.
+Versión actual: **0.5.0 (prueba de desarrollo)**. Lo que sigue describe solo lo implementado y probado técnicamente; lo que no fue validado con personas se indica como tal.
 
 ## Qué hace hoy (extensión Chrome/Chromium, Manifest V3)
 
