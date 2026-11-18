@@ -375,12 +375,215 @@ def external_flow(ctx, worker, site, r):
         page.close()
 
 
+HIGHLIGHTED = "[...document.querySelectorAll('[data-navega-focus]')].map(e => (e.innerText || e.getAttribute('aria-label') || e.id || '').trim())"
+
+
+def start_measuring(p, page):
+    expand(p, 'details:has(#obs-consent)')
+    p.locator('#obs-consent').check()
+    p.locator('#obs-start').click()
+    page.mouse.click(5, 300)
+    return wait_text(p.locator('#obs-status'), 'Midiendo')
+
+
+def struggle(page):
+    """Combined signals without content: clicks with no response, back-and-forth between sections, going back, scrolling up and down."""
+    for _ in range(4):
+        page.locator('.looks-like-button').click()
+        time.sleep(0.7)
+    for target in ('#a', '#b', '#a', '#b'):
+        page.evaluate("h => { location.hash = h; }", target)
+        time.sleep(0.4)
+    page.go_back()
+    time.sleep(0.4)
+    for y in (500, 0, 600, 0, 500, 0):
+        page.mouse.wheel(0, y - page.evaluate('scrollY'))
+        time.sleep(0.5)
+
+
+def wait_offer(p, timeout=40000):
+    try:
+        p.locator('#offer').wait_for(state='visible', timeout=timeout)
+        return True
+    except Exception:
+        return False
+
+
+def turnos_flow(ctx, worker, url, r):
+    """Simulated service: one appointment route, with calm reading, a rejected offer and an accepted one."""
+    base = url + 'tests/e2e/turnos/'
+    page = ctx.new_page()
+    page.goto(base + 'index.html')
+    activate(worker, page)
+    p = panel(page)
+    p.locator('#need-help').wait_for()
+    r.check('turnos: «Necesito ayuda» and the objective question are visible on activation',
+            p.locator('#need-help').is_visible() and p.locator('#intent-turno').is_visible())
+    ok, text = start_measuring(p, page)
+    r.check('turnos: measurement started with consent', ok, text)
+
+    # Calm reading: slow scrolling, going back up to re-read and long pauses. A pause is not difficulty.
+    for y in (300, 600, 900, 600, 1200, 1500, 1200, 1800):
+        page.mouse.wheel(0, y - page.evaluate('scrollY'))
+        time.sleep(2.5)
+    time.sleep(14)
+    raw = p.locator('#obs-signals').inner_text()
+    r.check('turnos: calm reading (scrolling, re-reading, a 14 s pause) gets no automatic offer', p.locator('#offer').is_hidden(),
+            f"signals {raw}; longest {p.locator('#obs-longest').inner_text()}")
+    r.shot(page, 'turnos-1-lectura-tranquila')
+
+    p.locator('#intent-turno').click()
+    step = p.locator('#intent-step').inner_text()
+    r.check('turnos: with no pertinent control on the page, it says so and lets the person choose (nothing invented)',
+            'No encontramos' in step and 'No vamos a adivinar' in step and not page.evaluate(HIGHLIGHTED)
+            and p.locator('#intent-options button').count() >= 2, step)
+    r.shot(page, 'turnos-2-sin-control-claro')
+
+    page.locator('nav a', has_text='Servicios').click()
+    page.wait_for_url('**/servicios.html')
+    p = panel(page)
+    ok, step = wait_text(p.locator('#intent-step'), 'Turnos', timeout=10)
+    r.check('turnos: the objective is kept when moving to another section of the same site', ok and 'sacar un turno' in p.locator('#intent-now').inner_text(), step)
+    r.check('turnos: on arrival the pertinent link is highlighted, not «Turnos de otros organismos» or WhatsApp',
+            page.evaluate(HIGHLIGHTED) == ['Turnos'], page.evaluate(HIGHLIGHTED))
+    r.check('turnos: the explanation says where the link leads (same site)', 'otra sección de este sitio' in p.locator('#intent-limit').inner_text(),
+            p.locator('#intent-limit').inner_text())
+    page.mouse.click(5, 300)
+    ok, _ = wait_text(p.locator('#obs-status'), 'Midiendo')
+    struggle(page)
+    shown = wait_offer(p)
+    why = p.locator('#offer-why').inner_text() if shown else p.locator('#obs-signals').inner_text()
+    r.check('turnos: combined difficulty signals produce an automatic offer about the objective',
+            shown and 'sacar un turno' in p.locator('#offer-text').inner_text(), why)
+    r.shot(page, 'turnos-3-oferta')
+    if shown:
+        p.locator('#offer-no').click()
+        r.check('turnos: the offer can be rejected', p.locator('#offer').is_hidden())
+        time.sleep(4)
+        r.check('turnos: no new offer right after rejecting', p.locator('#offer').is_hidden())
+    p.locator('#need-help').click()
+    r.check('turnos: «Necesito ayuda» still gives the next step after rejecting the offer',
+            'Siguiente paso' in p.locator('#intent-step').inner_text() and page.evaluate(HIGHLIGHTED) == ['Turnos'])
+    expand(p, 'details:has(#obs-consent)')
+    p.locator('#obs-pause').click()
+    ok, text = wait_text(p.locator('#obs-status'), 'pausada')
+    r.check('turnos: the person can pause measurement (no automatic offers while paused)', ok, text)
+    p.locator('#close').click()
+    time.sleep(0.5)
+    session = storage(worker, 'session')
+    r.check('turnos: closing removes the panel, the highlight and the stored objective',
+            panel(page).count() == 0 and not page.evaluate(HIGHLIGHTED) and not any(k.startswith('assist:') for k in session), session)
+    page.close()
+
+    # Accepted offer and the full route up to just before the final submission.
+    page = ctx.new_page()
+    page.goto(base + 'servicios.html')
+    activate(worker, page)
+    p = panel(page)
+    p.locator('#intent-q').fill('Quiero sacar un turno')
+    p.locator('#intent-q').press('Enter')
+    r.check('turnos: the objective can be typed in the person\'s words', 'sacar un turno' in p.locator('#intent-now').inner_text())
+    session = json.dumps(storage(worker, 'session'), ensure_ascii=False)
+    r.check('turnos: only the objective code is kept, never the typed words', '"intent": "turno"' in session and 'Quiero' not in session, session)
+    ok, text = start_measuring(p, page)
+    struggle(page)
+    shown = wait_offer(p)
+    r.check('turnos (accept): automatic offer appears', shown, p.locator('#obs-signals').inner_text())
+    if shown:
+        p.locator('#offer-yes').click()
+    step = p.locator('#intent-step').inner_text()
+    r.check('turnos (accept): accepting highlights a pertinent control and explains a concrete next step',
+            'Siguiente paso: usá el enlace «Turnos»' in step and page.evaluate(HIGHLIGHTED) == ['Turnos'] and p.locator('#choices').is_hidden(), step)
+    r.shot(page, 'turnos-4-aceptada')
+    page.locator('[data-navega-focus]').click()  # the person uses the highlighted link
+    page.wait_for_url('**/turnos.html')
+    p = panel(page)
+    ok, step = wait_text(p.locator('#intent-step'), 'Pedir turno online', timeout=10)
+    r.check('turnos: next section, next step: «Pedir turno online» (not «Consultar» or «Cancelar»)', ok and page.evaluate(HIGHLIGHTED) == ['Pedir turno online'], step)
+    other = p.locator('#intent-options button', has_text='WhatsApp')
+    r.check('turnos: the WhatsApp route is offered as another option', other.count() == 1)
+    if other.count():
+        other.click()
+        r.check('turnos: choosing WhatsApp explains that the assistance cannot follow there',
+                'no puede acompañarte dentro de WhatsApp' in p.locator('#intent-limit').inner_text(), p.locator('#intent-limit').inner_text())
+        r.shot(page, 'turnos-5-whatsapp')
+    p.locator('#intent-next').click()
+    page.locator('a', has_text='Pedir turno online').click()
+    page.wait_for_url('**/solicitar.html')
+    p = panel(page)
+    ok, step = wait_text(p.locator('#intent-step'), 'Especialidad', timeout=10)
+    r.check('turnos: on the request form, the appointment form is guided (not the site search)', ok and 'Solicitar turno' in step, step)
+    r.shot(page, 'turnos-6-formulario')
+    person = [('Especialidad', lambda: page.locator('#especialidad').select_option('Pediatría')),
+              ('Día', lambda: page.locator('input[value="lunes"]').check()),
+              ('Nombre y apellido', lambda: page.locator('#nombre').fill('Persona de Prueba')),
+              ('DNI', lambda: page.locator('#dni').fill('00000000')),
+              ('Teléfono', lambda: page.locator('#telefono').fill('0000000000'))]
+    order_ok, empty_ok = True, True
+    for name, act in person:
+        step = p.locator('#intent-step').inner_text()
+        order_ok &= f'«{name}»' in step
+        empty_ok &= page.evaluate("() => { const el = document.querySelector('[data-navega-focus]'); return el.type === 'radio' ? !document.querySelector('input[name=dia]:checked') : !el.value; }")
+        act()  # the person fills in fictitious data in the simulation
+        p.locator('#intent-next').click()
+    r.check('turnos: each «Siguiente paso» points to the next required field', order_ok, p.locator('#intent-step').inner_text())
+    r.check('turnos: NAVEGA-IA never filled a field (each was empty when highlighted)', empty_ok)
+    step = p.locator('#intent-step').inner_text()
+    r.check('turnos: at the end it stops before the final submission and leaves the decision to the person',
+            '«Confirmar turno»' in step and 'vos decidís' in step and 'no lo pulsa' in p.locator('#intent-limit').inner_text()
+            and page.evaluate(HIGHLIGHTED) == ['Confirmar turno'], step)
+    r.check('turnos: nothing was submitted', page.evaluate('window.__submits') == 0)
+    r.shot(page, 'turnos-7-antes-del-envio')
+    page.close()
+
+
+def real_turnos_flow(ctx, worker, r):
+    """Real public site, read only: objective, pertinent control, where it leads. Nothing is typed or sent."""
+    page = ctx.new_page()
+    page.goto('https://www.argentina.gob.ar/turnos', wait_until='domcontentloaded', timeout=45000)
+    time.sleep(3)
+    page.evaluate("window.__submits = 0; document.addEventListener('submit', e => { window.__submits++; e.preventDefault(); }, true)")
+    activate(worker, page)
+    p = panel(page)
+    p.locator('#intent-turno').click()
+    step, limit = p.locator('#intent-step').inner_text(), p.locator('#intent-limit').inner_text()
+    marked = page.evaluate(HIGHLIGHTED)
+    honest = ('No encontramos' in step and not marked) or (len(marked) == 1 and 'turno' in marked[0].lower() and 'Siguiente paso' in step)
+    r.check('argentina.gob.ar/turnos: objective step names a real control or says it found none', honest, f'{step} | {limit} | {marked}')
+    href = page.evaluate("() => document.querySelector('[data-navega-focus]')?.href || ''")
+    if href:
+        r.check('argentina.gob.ar/turnos: the explanation matches where the link leads',
+                ('otro sitio' in limit) == (not href.startswith('https://www.argentina.gob.ar/')), f'{href} | {limit}')
+    r.shot(page, 'real-argentina-turnos')
+    r.check('argentina.gob.ar/turnos: nothing was submitted', page.evaluate('window.__submits') == 0)
+    if not href or 'otro sitio' not in limit:
+        page.close()
+        return
+    # The person follows the link to the other site: the assistance does not follow by itself, as explained.
+    page.goto(href, wait_until='domcontentloaded', timeout=45000)
+    time.sleep(3)
+    session = storage(worker, 'session')
+    r.check('turnos.argentina.gob.ar: after leaving the site, no panel and no stored objective',
+            panel(page).count() == 0 and not any(k.startswith('assist:') for k in session), session)
+    page.evaluate("window.__submits = 0; document.addEventListener('submit', e => { window.__submits++; e.preventDefault(); }, true)")
+    activate(worker, page)
+    p = panel(page)
+    p.locator('#intent-turno').click()
+    step, limit, marked = p.locator('#intent-step').inner_text(), p.locator('#intent-limit').inner_text(), page.evaluate(HIGHLIGHTED)
+    honest = ('No encontramos' in step and not marked) or (len(marked) == 1 and 'Siguiente paso' in step)
+    r.check('turnos.argentina.gob.ar: re-activated, the objective step names a real control or says it found none', honest, f'{step} | {limit} | {marked}')
+    r.shot(page, 'real-turnos-argentina')
+    r.check('turnos.argentina.gob.ar: nothing typed or submitted', page.evaluate('window.__submits') == 0)
+    page.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--chrome', default=os.environ.get('CHROME_PATH'))
     parser.add_argument('--out', default=str(ROOT / 'tests' / 'e2e' / 'out'))
     parser.add_argument('--external', action='store_true')
     parser.add_argument('--headless', action='store_true')
+    parser.add_argument('--only-turnos', action='store_true')
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -395,12 +598,16 @@ def main():
                                                     executable_path=args.chrome, args=flags, accept_downloads=True,
                                                     viewport={'width': 1280, 'height': 900})
         worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
-        fixture_flow(ctx, worker, url, r)
-        form_choice_flow(ctx, worker, url, r)
-        lab_flow(ctx, url, r)
+        if not args.only_turnos:
+            fixture_flow(ctx, worker, url, r)
+            form_choice_flow(ctx, worker, url, r)
+            lab_flow(ctx, url, r)
+        turnos_flow(ctx, worker, url, r)
         if args.external:
-            for site in EXTERNAL:
-                external_flow(ctx, worker, site, r)
+            real_turnos_flow(ctx, worker, r)
+            if not args.only_turnos:
+                for site in EXTERNAL:
+                    external_flow(ctx, worker, site, r)
         ctx.close()
     server.shutdown()
     (out / 'results.json').write_text(json.dumps(r.checks, indent=2, ensure_ascii=False), encoding='utf-8')
