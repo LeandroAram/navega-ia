@@ -525,11 +525,12 @@ def turnos_flow(ctx, worker, url, r):
               ('DNI', lambda: page.locator('#dni').fill('00000000')),
               ('Teléfono', lambda: page.locator('#telefono').fill('0000000000')),
               ('Obra social (escribí «ninguna» si no tenés)', lambda: page.locator('#obra').fill('ninguna'))]
-    order_ok, empty_ok, seen = True, True, []
+    order_ok, empty_ok, enabled_ok, seen = True, True, True, []
     for name, act in person:
         step = p.locator('#intent-step').inner_text()
         seen.append(step)
         order_ok &= f'«{name}»' in step
+        enabled_ok &= page.evaluate("() => !document.querySelector('[data-navega-focus]').disabled")
         empty_ok &= page.evaluate("() => { const el = document.querySelector('[data-navega-focus]'); return el.type === 'radio' ? !document.querySelector(`input[name='${el.name}']:checked`) : !el.value; }")
         act()  # the person fills in fictitious data in the simulation
         p.locator('#intent-next').click()
@@ -538,6 +539,7 @@ def turnos_flow(ctx, worker, url, r):
     r.check('turnos: fields and groups marked only with aria-required are recommended as next step, not skipped',
             len(aria) == 2 and all('Siguiente paso:' in s for s in aria), aria)
     r.check('turnos: NAVEGA-IA never filled a field (each was empty when highlighted)', empty_ok)
+    r.check('turnos: the highlighted option of a choice group is an available one, never a disabled one', enabled_ok)
     step = p.locator('#intent-step').inner_text()
     r.check('turnos: at the end it stops before the final submission and leaves the decision to the person',
             '«Confirmar turno»' in step and 'vos decidís' in step and 'no lo pulsa' in p.locator('#intent-limit').inner_text()

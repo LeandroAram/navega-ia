@@ -105,8 +105,12 @@
     const seen = new Set();
     const steps = [];
     for (const el of fields) {
-      // A group of radio buttons is one decision.
-      if (el.matches('input[type="radio"]') && el.name) { if (seen.has(el.name)) continue; seen.add(el.name); }
+      // A group of radio buttons is one decision, represented by its first available option.
+      if (el.matches('input[type="radio"]') && el.name) {
+        if (seen.has(el.name)) continue;
+        if (el.disabled && fields.some(r => r !== el && r.name === el.name && r.matches('input[type="radio"]') && !r.disabled)) continue;
+        seen.add(el.name);
+      }
       steps.push({el, name: el.matches('input[type="radio"]') ? clip(el.closest('fieldset')?.querySelector('legend')?.innerText || labelOf(el)) : labelOf(el),
         // A radio group is required when any of its radios, or its radiogroup, is.
         kind: kindOf(el), required: el.matches('input[type="radio"]') && el.name
