@@ -53,3 +53,11 @@ background.js (service worker)
   - `www.argentina.gob.ar/turnos`: avisa que «Sacar turno» abre turnos.argentina.gob.ar, que lleva al ingreso de Mi Argentina.
   - `id.argentina.gob.ar/ingresar`: nombra la pantalla como ingreso de «Mi Argentina».
   - Si el sitio cambia, estas notas pueden quedar desactualizadas.
+
+## Guía de un paso por vez (0.6.0)
+
+- **Instrucción junto al elemento:** al aceptar la ayuda, `assist.js` resalta el elemento y muestra al lado una instrucción breve (por ejemplo «Completá «DNI»»). Está en un shadow DOM propio con `pointer-events: none`: no recibe clics ni tapa el elemento. Se ubica a la derecha, a la izquierda, abajo o arriba, en el primer lugar libre que no cubra el elemento ni el panel. Si el panel cubre un control o el texto de una etiqueta del elemento, y el otro lado está libre, el panel se mueve una vez.
+- **Avance según el estado real:** la guía vuelve a leer la página en `change`, `focusout`, `invalid`, `popstate` y `hashchange`, y cuando el sitio marca o quita `aria-invalid`, oculta un elemento o cambia la página (`MutationObserver`). Ya no hace falta «Siguiente paso» después de cada campo. En listas y grupos, avanza solo cuando la persona elige.
+- **Errores primero:** un campo con `aria-invalid="true"`, `:user-invalid` o que el navegador rechaza (formato, patrón, longitud) se explica antes que los demás, con el mensaje del sitio (`aria-errormessage`/`aria-describedby`) o el del navegador. Tener texto no alcanza para dar un campo por respondido.
+- **Panel reducido:** durante la guía, el panel muestra una instrucción principal, «Pausar guía», «Salir de la guía», «Más ayudas» y «Necesito ayuda». Las demás herramientas siguen disponibles dentro de «Más ayudas».
+- **Lo que no hace:** no oculta ni elimina controles del sitio, no completa datos, no elige opciones y no envía.
