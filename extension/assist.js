@@ -352,6 +352,8 @@
     function showIntentStep(text, limit, options, chooser) {
       tipText = highlighted ? nextTip : ''; nextTip = '';
       setGuiding(true);
+      // An option that opens a secondary tool also shows it (leaves the reduced panel).
+      options = options.map(o => ({...o, go: (...args) => { const result = o.go(...args); if (get('tools').open && !expanded) { expanded = true; setGuiding(guiding); } return result; }}));
       get('intent-step').textContent = text;
       get('intent-limit').textContent = limit;
       get('intent-limit').hidden = !limit;

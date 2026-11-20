@@ -461,6 +461,8 @@ def turnos_flow(ctx, worker, url, r):
             'No encontramos' in step and 'No vamos a adivinar' in step and not page.evaluate(HIGHLIGHTED)
             and p.locator('#intent-options button').count() >= 2, step)
     r.shot(page, 'turnos-2-sin-control-claro')
+    p.locator('#intent-options button').first.click()
+    r.check('guía (simulación): a fallback option that opens a tool shows it (the reduced panel does not hide it)', p.locator('#summary-out').is_visible())
 
     page.locator('nav a', has_text='Servicios').click()
     page.wait_for_url('**/servicios.html')
