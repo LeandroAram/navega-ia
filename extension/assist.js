@@ -98,6 +98,7 @@
     if (loose.length) list.push({form: null, loose, search: false, name: 'campos fuera de un formulario', fields: loose.length, submit: null});
     return list;
   }
+  const formTitle = c => c.name ? `«${c.name}»` : 'este formulario';
   const describeForm = c => `${c.search ? 'Buscador' : 'Formulario'}${c.name ? ` «${c.name}»` : ''} · ${c.fields} campo(s)${c.submit ? ` · botón «${c.submit}»` : ''}`;
   function formSteps(candidate, sensitive) {
     const form = candidate.form;
@@ -135,7 +136,9 @@
     let lastForm = null, guided = null, offerVisible = false, lastHelp = null, speaking = false, suspended = false, intent = null;
     const connected = typeof chrome !== 'undefined' && !!chrome.runtime?.sendMessage;
     const box = document.createElement('div');
-    box.innerHTML = `<div id="offer" class="offer" role="region" aria-label="Sugerencia de ayuda" hidden>
+    box.id = 'assist-box';
+    box.innerHTML = `<div id="guide-bar" class="row" hidden><button id="guide-pause" class="secondary">Pausar guía</button><button id="guide-exit" class="secondary">Salir de la guía</button><button id="guide-more" class="secondary">Más ayudas</button></div>
+      <div id="offer" class="offer" role="region" aria-label="Sugerencia de ayuda" hidden>
         <p id="offer-text"><strong>¿Querés una ayuda?</strong> Notamos algunas señales de que esta parte puede estar costando. Puede ser normal; vos decidís.</p>
         <button id="offer-yes">Sí, ayudame</button>
         <button id="offer-no" class="secondary">Ahora no</button>
@@ -233,16 +236,16 @@
       paintAdaptations();
       status(value && value !== 1 ? 'Adaptación aplicada en esta página. «Restaurar cambios» la quita.' : 'Adaptación quitada.');
     }
-    function highlight(el, focus) {
+    function highlight(el, focus, quiet = false) {
       clearHighlight();
       if (!el?.isConnected) { status('Ese elemento ya no está en la página.'); return; }
       observation?.ignoreFor(1500);
       highlighted = el; el.setAttribute(mark, '');
-      el.scrollIntoView({block: 'center', behavior: profile.preferences.reduce_motion ? 'auto' : 'smooth'});
+      el.scrollIntoView({block: quiet ? 'nearest' : 'center', behavior: profile.preferences.reduce_motion ? 'auto' : 'smooth'});
       // Focus only form fields or controls, never activate them.
       if (focus && el.matches(CONTROL)) el.focus({preventScroll: true});
     }
-    function clearHighlight() { highlighted?.removeAttribute(mark); highlighted = null; }
+    function clearHighlight() { highlighted?.removeAttribute(mark); highlighted = null; placeTip(); }
     function used(help) {
       if (!HELP_LABELS[help]) return;
       update({type: 'help_used', help});
@@ -345,7 +348,10 @@
       get('intent-ask').hidden = false; get('intent-out').hidden = true;
       get('intent-q').focus();
     }
+    let nextTip = '';
     function showIntentStep(text, limit, options, chooser) {
+      tipText = highlighted ? nextTip : ''; nextTip = '';
+      setGuiding(true);
       get('intent-step').textContent = text;
       get('intent-limit').textContent = limit;
       get('intent-limit').hidden = !limit;
@@ -359,8 +365,9 @@
     function describeTarget(c) {
       return `${c.kind} «${c.name}»`;
     }
-    function pointTo(c, focus = true) {
-      highlight(c.el, focus);
+    function pointTo(c, focus = true, quiet = false) {
+      highlight(c.el, focus, quiet);
+      nextTip = `Usá «${clip(c.name, 60)}»`;
       const d = Intent.destination(c.el, location.href), note = Intent.siteRule(location.href)?.note;
       showIntentStep(`Siguiente paso: usá el ${describeTarget(c)}${c.context ? ` de «${c.context}»` : ''}, que está resaltado. NAVEGA-IA no lo activa por vos.`,
         Intent.explain(d) + (note && d.kind === 'external' ? ' ' + note : ''), [], false);
@@ -438,13 +445,98 @@
         return group.some(r => r.required) ? !el.validity.valueMissing : group.some(r => r.checked);
       }
       if (el.matches('input[type="checkbox"]')) return el.required ? !el.validity.valueMissing : el.checked;
-      if (el.required) return !el.validity.valueMissing;
-      return edited.has(el);
+      // Text alone is not an answer: the browser's own checks (format, length, pattern) and the site's error mark count too.
+      if (el.getAttribute('aria-invalid') === 'true') return false;
+      if (el.required) return el.validity.valid;
+      return edited.has(el) && (!el.willValidate || el.validity.valid);
     }
     const markEdited = event => { if (event.isTrusted && !event.composedPath().includes(host) && event.target?.matches?.(FIELD)) edited.add(event.target); };
     document.addEventListener('input', markEdited, {capture: true, signal});
     document.addEventListener('change', markEdited, {capture: true, signal});
-    function intentStep({focus = true, waited = 0} = {}) {
+    // --- one step at a time: a short instruction next to the highlighted element, updated from the page's real state ---
+    let guiding = false, paused = false, expanded = false, tipText = '', recompute = null, autoMoves = 0;
+    const tipHost = document.createElement('div');
+    tipHost.setAttribute('data-navega-own', '');
+    tipHost.style.cssText = 'all:initial!important;position:fixed!important;left:0!important;top:0!important;z-index:2147483646!important;pointer-events:none!important;';
+    const tipRoot = tipHost.attachShadow({mode: 'open'});
+    tipRoot.innerHTML = '<style>.tip{position:fixed;max-width:260px;box-sizing:border-box;background:#12574c;color:#fff;font:600 16px/1.35 system-ui;padding:8px 12px;border-radius:10px;box-shadow:0 3px 12px #0004;pointer-events:none}.tip[hidden]{display:none}</style><div class="tip" id="tip" role="status" aria-live="polite" hidden></div>';
+    document.body.append(tipHost);
+    const tip = tipRoot.getElementById('tip');
+    // The instruction never covers the element, and never takes clicks (pointer-events: none).
+    function placeTip() {
+      const el = highlighted;
+      if (!guiding || paused || !el?.isConnected || !tipText || !visible(el)) { tip.hidden = true; return; }
+      tip.textContent = tipText; tip.hidden = false;
+      const r = el.getBoundingClientRect(), w = Math.min(260, innerWidth - 16), h = tip.offsetHeight, gap = 10;
+      const panel = host.getBoundingClientRect();
+      const spots = [[r.right + gap, r.top], [r.left - gap - w, r.top], [r.left, r.bottom + gap], [r.left, r.top - gap - h]];
+      const fits = ([x, y]) => x >= 4 && y >= 4 && x + w <= innerWidth - 4 && y + h <= innerHeight - 4;
+      const clear = ([x, y]) => x + w <= panel.left || x >= panel.right || y + h <= panel.top || y >= panel.bottom;
+      const [x, y] = spots.find(s => fits(s) && clear(s)) || spots.find(fits) || [4, Math.min(innerHeight - h - 4, r.bottom + gap)];
+      tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(y) + 'px'; tip.style.width = w + 'px';
+    }
+    // If the docked panel covers a control of the highlighted element, move the panel to the other side (once per element).
+    let movedFor = null;
+    // What the person uses in the element: its controls, and the text of its labels (not their empty width).
+    function partsOf(el) {
+      if (el.matches(CONTROL)) return [el.getBoundingClientRect()];
+      return [...el.querySelectorAll('input,select,textarea,button,a[href],label,legend')].filter(visible).map(p => {
+        if (!p.matches('label,legend')) return p.getBoundingClientRect();
+        const range = document.createRange(); range.selectNodeContents(p); return range.getBoundingClientRect();
+      });
+    }
+    function keepClear() {
+      const el = highlighted;
+      if (!guiding || !el?.isConnected || movedFor === el) return;
+      const panel = host.getBoundingClientRect(), width = panel.width;
+      const mirror = panel.left > innerWidth / 2 ? {left: 12, right: 12 + width} : {left: innerWidth - 12 - width, right: innerWidth - 12};
+      const covers = (p, r) => r.right > p.left && r.left < p.right && r.bottom > panel.top && r.top < panel.bottom;
+      const rects = partsOf(el);
+      // Move only when the other side leaves every part of the element free.
+      if (rects.some(r => covers(panel, r)) && !rects.some(r => covers(mirror, r))) { movedFor = el; root.getElementById('move')?.click(); }
+    }
+    const tipTimer = setInterval(() => { keepClear(); placeTip(); }, 300);
+    window.addEventListener('scroll', placeTip, {capture: true, passive: true, signal});
+    window.addEventListener('resize', placeTip, {signal});
+    function setGuiding(on) {
+      guiding = on;
+      if (!on) { paused = false; tipText = ''; }
+      if (!on) expanded = false;
+      root.getElementById('body')?.toggleAttribute('data-guiding', on && !expanded);
+      get('guide-more').textContent = expanded ? 'Menos ayudas' : 'Más ayudas';
+      get('guide-bar').hidden = !on;
+      get('guide-pause').textContent = paused ? 'Reanudar guía' : 'Pausar guía';
+      placeTip();
+    }
+    const shortOf = text => clip(text.split(/(?<=\.)\s/)[0], 120);
+    // Recompute after the person changes something, or the page changes: no «Siguiente paso» needed after each field.
+    function schedule() {
+      if (!guiding || paused || !intent) return;
+      clearTimeout(recompute);
+      recompute = setTimeout(() => { if (guiding && !paused && !signal.aborted) { autoMoves++; intentStep({focus: false, auto: true}); } }, 350);
+    }
+    // Only reads the page again, so changes dispatched by the site's own scripts count too.
+    const pageChange = event => { if (!event.composedPath().includes(host) && !event.composedPath().includes(tipHost)) schedule(); };
+    document.addEventListener('change', pageChange, {capture: true, signal});
+    document.addEventListener('focusout', pageChange, {capture: true, signal});
+    window.addEventListener('popstate', schedule, {signal});
+    document.addEventListener('invalid', pageChange, {capture: true, signal});
+    window.addEventListener('hashchange', schedule, {signal});
+    let invalidCount = 0;
+    const watch = new MutationObserver(() => {
+      const now = document.querySelectorAll('[aria-invalid="true"]').length;
+      // The highlighted element disappeared, or the site marked or cleared an error.
+      if ((highlighted && (!highlighted.isConnected || !visible(highlighted))) || now !== invalidCount) { invalidCount = now; schedule(); }
+    });
+    watch.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['aria-invalid', 'hidden', 'style', 'class', 'disabled']});
+    signal.addEventListener('abort', () => { watch.disconnect(); clearInterval(tipTimer); clearTimeout(recompute); tipHost.remove(); }, {once: true});
+    // The site's own message for a field: aria-errormessage / aria-describedby, else the browser's validation message.
+    function errorText(el) {
+      const ids = [el.getAttribute('aria-errormessage'), el.getAttribute('aria-describedby')].filter(Boolean).join(' ').split(/\s+/);
+      const own = ids.map(id => id && document.getElementById(id)).filter(e => e && visible(e)).map(textOf).join(' ');
+      return clip(own || el.validationMessage || '', 140);
+    }
+    function intentStep({focus = true, waited = 0, auto = false} = {}) {
       clearTimeout(waitTimer);
       if (!intent) { askIntent(); return; }
       const label = Intent.INTENTS[intent].label;
@@ -465,25 +557,29 @@
         // A choice group is unavailable only when all its options are.
         const unavailable = s => s.el.matches('input[type="radio"]') && s.el.name ? radios(s.el, form).every(r => r.matches(':disabled')) : s.el.matches(':disabled,[readonly]');
         const pending = fields.find(s => s.invalid) || fields.find(s => s.required && !unavailable(s) && !answered(s, form));
-        const guide = {label: 'Ver todos los campos, uno por uno', go: () => { get('tools').open = true; guideForm(form, false); }};
+        const guide = {label: 'Ver todos los campos, uno por uno', go: () => { expanded = true; setGuiding(true); get('tools').open = true; guideForm(form, false); }};
         if (pending) {
           const group = groupOf(pending.el);
-          highlight(group || pending.el, focus && !group);
-          let text = group
-            ? `Estás en ${describeForm(form)}. Siguiente paso: elegí una opción de «${pending.name || 'sin etiqueta'}»${pending.required ? ' (obligatorio)' : ''}; el grupo está resaltado. Podés elegir cualquiera de las opciones disponibles: NAVEGA-IA no elige ni recomienda una.`
-            : `Estás en ${describeForm(form)}. Siguiente paso: ${pending.kind} «${pending.name || 'sin etiqueta'}»${pending.required ? ' (obligatorio)' : ''}, resaltado.`;
-          if (pending.invalid) text += ' El sitio lo marca con un error; leé el mensaje junto al campo.';
-          text += pending.sensitive ? ' Es un dato sensible: completalo vos.' : ' Completalo vos; NAVEGA-IA no escribe por vos.';
-          showIntentStep(text, 'Cuando lo completes, tocá «Siguiente paso».', [guide], false);
+          highlight(group || pending.el, focus && !group, auto);
+          const name = pending.name || 'sin etiqueta';
+          const formatError = !pending.invalid && pending.el.willValidate && !pending.el.validity.valid && !pending.el.validity.valueMissing;
+          nextTip = pending.invalid || formatError ? `Revisá «${clip(name, 50)}»: el sitio marca un error` : group ? `Elegí una opción de «${clip(name, 50)}»` : `Completá «${clip(name, 50)}»`;
+          let text = pending.invalid || formatError
+            ? `En ${formTitle(form)}: Primero corregí «${name}»: ${pending.invalid ? 'el sitio lo marca con un error' : 'el dato no tiene el formato que pide el sitio'}${errorText(pending.el) ? ` («${errorText(pending.el)}»)` : ''}. El campo está resaltado.`
+            : group
+            ? `En ${formTitle(form)}: Siguiente paso: elegí una opción de «${pending.name || 'sin etiqueta'}»${pending.required ? ' (obligatorio)' : ''}; el grupo está resaltado. Podés elegir cualquiera de las opciones disponibles: NAVEGA-IA no elige ni recomienda una.`
+            : `En ${formTitle(form)}: Siguiente paso: ${pending.kind} «${pending.name || 'sin etiqueta'}»${pending.required ? ' (obligatorio)' : ''}, resaltado.`;
+          text += pending.sensitive ? ' Es un dato sensible: completalo vos.' : group ? '' : ' Completalo vos; NAVEGA-IA no escribe por vos.';
+          showIntentStep(text, group ? 'La guía sigue cuando elegís una opción.' : 'La guía sigue sola cuando terminás este campo y pasás al siguiente.', [guide], false);
         } else {
           const button = [...(form.form?.querySelectorAll('button:not([type="button"]):not([type="reset"]),input[type="submit"]') || [])].find(visible);
           if (button?.matches(':disabled,[aria-disabled="true"]')) {
             clearHighlight();
-            showIntentStep(`Los campos obligatorios de ${describeForm(form)} ya tienen respuesta, pero el botón «${submit}» todavía no está disponible: el sitio lo tiene desactivado. Revisá si falta algún dato o si hay un aviso del sitio.`,
+            showIntentStep(`Los campos obligatorios de ${formTitle(form)} ya tienen respuesta, pero el botón «${submit}» todavía no está disponible: el sitio lo tiene desactivado. Revisá si falta algún dato o si hay un aviso del sitio.`,
               'NAVEGA-IA no puede activarlo ni sabe cuándo el sitio lo habilitará.', [guide], false);
           } else {
-            if (button) highlight(button, false);
-            showIntentStep(`Los campos obligatorios de ${describeForm(form)} ya tienen respuesta. Revisá tus datos${submit ? ` y, cuando estés de acuerdo, vos decidís si usar «${submit}»` : ''}.`,
+            if (button) { highlight(button, false, auto); nextTip = `Revisá tus datos. «${clip(submit, 40)}» lo decidís vos`; }
+            showIntentStep(`Los campos obligatorios de ${formTitle(form)} ya tienen respuesta. Revisá tus datos${submit ? ` y, cuando estés de acuerdo, vos decidís si usar «${submit}»` : ''}.`,
               Intent.explain({kind: 'submit'}), [guide], false);
           }
         }
@@ -505,7 +601,7 @@
         return;
       }
       if (ranked.length) {
-        pointTo(ranked[0], focus);
+        pointTo(ranked[0], focus, auto);
         list(get('intent-options'), ranked.slice(1, 5).map(c => ({label: `Otra opción: ${describeTarget(c)}`, go: () => pointTo(c)})), o => o.label);
         used('intent');
         return;
@@ -597,8 +693,19 @@
     get('intent-set').addEventListener('click', () => { const text = get('intent-q').value; setIntent(Intent.parse(text), text); }, {signal});  // the text is not stored
     get('intent-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); get('intent-set').click(); } }, {signal});
     get('intent-next').addEventListener('click', () => intentStep(), {signal});
+    get('guide-pause').addEventListener('click', () => {
+      paused = !paused; setGuiding(true);
+      if (paused) status('Guía en pausa. El resaltado se mantiene; tocá «Reanudar guía» para seguir.');
+      else intentStep({focus: false});
+    }, {signal});
+    get('guide-exit').addEventListener('click', () => { setGuiding(false); clearHighlight(); get('intent-step').textContent = 'Saliste de la guía. Tu objetivo se conserva: «Necesito ayuda» la retoma.'; status('Saliste de la guía.'); }, {signal});
+    get('guide-more').addEventListener('click', () => {
+      expanded = !expanded; setGuiding(true);
+      // Back to the reduced panel: the highlight returns to the current step (the field-by-field guide may have moved it).
+      if (!expanded && intent) intentStep({focus: false, auto: true});
+    }, {signal});
     get('intent-filter').addEventListener('input', () => { if (choiceItems.length) renderChoices(); }, {signal});
-    get('intent-change').addEventListener('click', () => { intent = null; clearTimeout(waitTimer); get('intent-q').value = ''; clearHighlight(); if (connected) assistRequest('erase'); askIntent(); status('Indicá tu nuevo objetivo.'); }, {signal});
+    get('intent-change').addEventListener('click', () => { setGuiding(false); intent = null; clearTimeout(waitTimer); get('intent-q').value = ''; clearHighlight(); if (connected) assistRequest('erase'); askIntent(); status('Indicá tu nuevo objetivo.'); }, {signal});
     get('all-helps').addEventListener('click', () => { get('choices').hidden = true; get('tools').open = true; get('h-summary').focus(); }, {signal});
     get('useful-yes').addEventListener('click', () => { if (lastHelp) update({type: 'help_feedback', help: lastHelp, useful: true}); get('feedback').hidden = true; status('Gracias. Lo tendremos en cuenta para sugerir ayudas.'); }, {signal});
     get('useful-no').addEventListener('click', () => { if (lastHelp) update({type: 'help_feedback', help: lastHelp, useful: false}); get('feedback').hidden = true; status('Gracias. Esa ayuda se sugerirá menos.'); }, {signal});
