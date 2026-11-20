@@ -618,7 +618,7 @@
           return;
         }
         showIntentStep(`La página todavía está cargando. Esperamos un momento (hasta ${WAIT_MS / 1000} s)…`, 'Mientras el sitio carga, la medición se suspende: esa espera no cuenta como dificultad.', [], true);
-        waitTimer = setTimeout(() => { if (!signal.aborted && intent) intentStep({focus, waited: waited + 1000}); }, 1000);
+        waitTimer = setTimeout(() => { if (!signal.aborted && intent && guiding && !paused) intentStep({focus, waited: waited + 1000}); }, 1000);
         return;
       }
       if (state === 'error') {
@@ -697,11 +697,11 @@
     get('intent-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); get('intent-set').click(); } }, {signal});
     get('intent-next').addEventListener('click', () => intentStep(), {signal});
     get('guide-pause').addEventListener('click', () => {
-      paused = !paused; setGuiding(true);
+      paused = !paused; clearTimeout(waitTimer); setGuiding(true);
       if (paused) status('Guía en pausa. El resaltado se mantiene; tocá «Reanudar guía» para seguir.');
       else intentStep({focus: false});
     }, {signal});
-    get('guide-exit').addEventListener('click', () => { setGuiding(false); clearHighlight(); get('intent-step').textContent = 'Saliste de la guía. Tu objetivo se conserva: «Necesito ayuda» la retoma.'; status('Saliste de la guía.'); }, {signal});
+    get('guide-exit').addEventListener('click', () => { clearTimeout(waitTimer); setGuiding(false); clearHighlight(); get('intent-step').textContent = 'Saliste de la guía. Tu objetivo se conserva: «Necesito ayuda» la retoma.'; status('Saliste de la guía.'); }, {signal});
     get('guide-more').addEventListener('click', () => {
       expanded = !expanded; setGuiding(true);
       // Back to the reduced panel: the highlight returns to the current step (the field-by-field guide may have moved it).
