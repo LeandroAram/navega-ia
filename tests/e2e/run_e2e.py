@@ -376,14 +376,40 @@ def external_flow(ctx, worker, site, r):
 
 
 HIGHLIGHTED = "[...document.querySelectorAll('[data-navega-focus]')].map(e => (e.innerText || e.getAttribute('aria-label') || e.id || '').trim())"
+# The short instruction next to the highlighted element: shown, apart from it and from the panel, and click-through.
+TIP_JS = """() => { const host = [...document.querySelectorAll('[data-navega-own]')].find(h => h.shadowRoot?.getElementById('tip'));
+      const tip = host?.shadowRoot.getElementById('tip'), el = document.querySelector('[data-navega-focus]');
+      if (!tip || tip.hidden || !el) return {shown: false};
+      const t = tip.getBoundingClientRect(), r = el.getBoundingClientRect(), panel = document.querySelector('body > div[data-navega-own]').shadowRoot.querySelector('.panel')?.getBoundingClientRect();
+      const apart = (a, b) => !b || a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+      const parts = (el.matches('input,select,textarea,button,a') ? [el] : [...el.querySelectorAll('input,select,textarea,button,a[href],label,legend')]).map(x => {
+        if (!x.matches('label,legend')) return x.getBoundingClientRect(); const g = document.createRange(); g.selectNodeContents(x); return g.getBoundingClientRect(); });
+      const hit = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2);
+      const scope = el.closest('form') || document.body;
+      const others = [...scope.querySelectorAll('input:not([type=hidden]),select,textarea,button,label,legend')].filter(x => x.getClientRects().length).map(x => {
+        if (!x.matches('label,legend')) return x.getBoundingClientRect(); const g = document.createRange(); g.selectNodeContents(x); return g.getBoundingClientRect(); });
+      return {shown: true, text: tip.textContent, apart: parts.every(x => apart(t, x) && apart(x, panel)) && others.every(x => apart(t, x)), tipEl: apart(t, r), t: [t.left, t.top, t.right, t.bottom].map(Math.round), r: [r.left, r.top, r.right, r.bottom].map(Math.round), vh: innerHeight, through: hit !== host, near: Math.abs(t.top - r.top) < 160 || Math.abs(t.left - r.left) < 400}; }"""
+
+
+def secondary(p):
+    """While guiding, measurement and other tools are behind «Más ayudas»."""
+    more = p.locator('#guide-more')
+    if more.is_visible() and more.inner_text() == 'Más ayudas':
+        more.click()
+        return True
+    return False
 
 
 def start_measuring(p, page):
+    folded = secondary(p)
     expand(p, 'details:has(#obs-consent)')
     p.locator('#obs-consent').check()
     p.locator('#obs-start').click()
     page.mouse.click(5, 300)
-    return wait_text(p.locator('#obs-status'), 'Midiendo')
+    result = wait_text(p.locator('#obs-status'), 'Midiendo')
+    if folded:
+        p.locator('#guide-more').click()
+    return result
 
 
 def struggle(page):
@@ -438,6 +464,8 @@ def turnos_flow(ctx, worker, url, r):
             'No encontramos' in step and 'No vamos a adivinar' in step and not page.evaluate(HIGHLIGHTED)
             and p.locator('#intent-options button').count() >= 2, step)
     r.shot(page, 'turnos-2-sin-control-claro')
+    p.locator('#intent-options button').first.click()
+    r.check('guía (simulación): a fallback option that opens a tool shows it (the reduced panel does not hide it)', p.locator('#summary-out').is_visible())
 
     page.locator('nav a', has_text='Servicios').click()
     page.wait_for_url('**/servicios.html')
@@ -465,6 +493,7 @@ def turnos_flow(ctx, worker, url, r):
     p.locator('#need-help').click()
     r.check('turnos: «Necesito ayuda» still gives the next step after rejecting the offer',
             'Siguiente paso' in p.locator('#intent-step').inner_text() and page.evaluate(HIGHLIGHTED) == ['Turnos'])
+    secondary(p)  # measurement controls are among the secondary tools while guiding
     expand(p, 'details:has(#obs-consent)')
     p.locator('#obs-pause').click()
     ok, text = wait_text(p.locator('#obs-status'), 'pausada')
@@ -487,11 +516,14 @@ def turnos_flow(ctx, worker, url, r):
     session = json.dumps(storage(worker, 'session'), ensure_ascii=False)
     r.check('turnos: only the objective code is kept, never the typed words', '"intent": "turno"' in session and 'Quiero' not in session, session)
     ok, text = start_measuring(p, page)
+    secondary(p)  # the person leaves «Más ayudas» open
     struggle(page)
     shown = wait_offer(p)
     r.check('turnos (accept): automatic offer appears', shown, p.locator('#obs-signals').inner_text())
     if shown:
         p.locator('#offer-yes').click()
+    r.check('guía (simulación): accepting help returns to the reduced panel even if «Más ayudas» was open',
+            p.locator('#guide-more').inner_text() == 'Más ayudas' and not p.locator('#tools').is_visible())
     step = p.locator('#intent-step').inner_text()
     r.check('turnos (accept): accepting highlights a pertinent control and explains a concrete next step',
             'Siguiente paso: usá el enlace «Turnos»' in step and page.evaluate(HIGHLIGHTED) == ['Turnos'] and p.locator('#choices').is_hidden(), step)
@@ -508,54 +540,116 @@ def turnos_flow(ctx, worker, url, r):
         r.check('turnos: choosing WhatsApp explains that the assistance cannot follow there',
                 'no puede acompañarte dentro de WhatsApp' in p.locator('#intent-limit').inner_text(), p.locator('#intent-limit').inner_text())
         r.shot(page, 'turnos-5-whatsapp')
-    p.locator('#intent-next').click()
     page.locator('a', has_text='Pedir turno online').click()
     page.wait_for_url('**/solicitar.html')
     p = panel(page)
     ok, step = wait_text(p.locator('#intent-step'), 'Especialidad', timeout=10)
     r.check('turnos: on the request form, the appointment form is guided (not the site search)', ok and 'Solicitar turno' in step, step)
+    compact = p.evaluate("""host => { const d = host.shadowRoot, v = el => !!el && el.getClientRects().length > 0;
+      const shown = [...d.querySelectorAll('#body button, #body summary, #body input')].filter(v).map(b => b.textContent.trim() || b.id);
+      return {shown, step: v(d.getElementById('intent-step')), tools: v(d.getElementById('tools')), pick: v(d.getElementById('pick'))}; }""")
+    r.check('guía (simulación): while guiding, the panel shows one instruction, pause/exit and «Más ayudas»; the other tools are folded away',
+            compact['step'] and not compact['tools'] and not compact['pick'] and len(compact['shown']) <= 5, compact['shown'])
     r.shot(page, 'turnos-6-formulario')
+    page.go_back()
+    page.wait_for_url('**/turnos.html')
+    p = panel(page)
+    ok, step = wait_text(p.locator('#intent-step'), 'Pedir turno online', timeout=10)
+    r.check('guía (simulación): going back, the guide follows the page it is on («Pedir turno online» again)', ok and page.evaluate(HIGHLIGHTED) == ['Pedir turno online'], step)
+    page.locator('a', has_text='Pedir turno online').click()
+    page.wait_for_url('**/solicitar.html')
+    p = panel(page)
+    wait_text(p.locator('#intent-step'), 'Especialidad', timeout=10)
     p.locator('#intent-options button', has_text='Ver todos los campos').click()
     r.check('turnos: «Ver todos los campos» opens the field-by-field guide', p.locator('#form-out').is_visible(), p.locator('#form-step').inner_text())
-    p.locator('#intent-next').click()
+    p.locator('#guide-more').click()  # back to the reduced panel
+    page.evaluate("() => { const host = document.querySelector('body > div[data-navega-own]'); window.__panelClicks = 0; document.addEventListener('click', e => { if (e.composedPath().includes(host)) window.__panelClicks++; }, true); }")
+    tip_js = TIP_JS
     person = [('Especialidad', lambda: page.locator('#especialidad').select_option('Pediatría')),
               ('Día', lambda: page.locator('input[value="lunes"]').check()),
               ('Modalidad', lambda: page.locator('input[value="video"]').check()),
-              ('Nombre y apellido', lambda: page.locator('#nombre').fill('Persona de Prueba')),
-              ('DNI', lambda: page.locator('#dni').fill('00000000')),
-              ('Teléfono', lambda: page.locator('#telefono').fill('0000000000')),
-              ('Obra social (escribí «ninguna» si no tenés)', lambda: page.locator('#obra').fill('ninguna'))]
-    order_ok, empty_ok, enabled_ok, group_ok, seen = True, True, True, True, []
-    for name, act in person:
-        step = p.locator('#intent-step').inner_text()
+              ('Nombre y apellido', lambda: (page.locator('#nombre').fill('Persona de Prueba'), page.keyboard.press('Tab'))),
+              ('DNI', None),
+              ('Teléfono', None),
+              ('Obra social (escribí «ninguna» si no tenés)', lambda: (page.locator('#obra').fill('ninguna'), page.keyboard.press('Tab')))]
+    order_ok, empty_ok, enabled_ok, group_ok, tip_ok, seen, tips, empties = True, True, True, True, True, [], [], []
+    for i, (name, act) in enumerate(person):
+        ok, step = wait_text(p.locator('#intent-step'), f'«{name}»', timeout=5)
         seen.append(step)
-        order_ok &= f'«{name}»' in step
+        order_ok &= ok
+        time.sleep(0.4)
+        t = page.evaluate(tip_js)
+        tips.append(t)
+        tip_ok &= t['shown'] and t['apart'] and t['through'] and t['near'] and name.split(' (')[0] in t['text']
         enabled_ok &= page.evaluate("() => !document.querySelector('[data-navega-focus]').disabled")
         group_ok &= name not in ('Día', 'Modalidad') or (page.evaluate("document.querySelector('[data-navega-focus]').tagName") == 'FIELDSET' and 'cualquiera de las opciones disponibles' in step)
         empty_ok &= page.evaluate("() => { const el = document.querySelector('[data-navega-focus]'); if (el.matches('fieldset')) return !el.querySelector('input:checked'); return el.type === 'radio' ? !document.querySelector(`input[name='${el.name}']:checked`) : !el.value; }")
-        act()  # the person fills in fictitious data in the simulation
-        p.locator('#intent-next').click()
-    r.check('turnos: each «Siguiente paso» points to the next required field (a read-only prefilled field is skipped)', order_ok, ' / '.join(s.split('Siguiente paso: ')[-1][:40] for s in seen))
+        if name == 'Modalidad':
+            same = page.evaluate("document.querySelector('[data-navega-focus]')?.tagName")
+            page.locator('#nombre').focus(); page.keyboard.press('Tab')  # moving around without choosing
+            time.sleep(0.8)
+            r.check('guía (simulación): a choice group does not advance until the person chooses', '«Modalidad»' in p.locator('#intent-step').inner_text() and same == 'FIELDSET'
+                    and not page.evaluate("document.querySelector('input[name=modalidad]:checked')"), p.locator('#intent-step').inner_text())
+        if name == 'DNI':
+            page.locator('#dni').fill('12.345.678')
+            page.keyboard.press('Tab')
+            ok, err = wait_text(p.locator('#intent-step'), 'Primero corregí «DNI»', timeout=5)
+            time.sleep(0.5)
+            covers = page.evaluate("""() => { const host = [...document.querySelectorAll('[data-navega-own]')].find(h => h.shadowRoot?.getElementById('tip'));
+              const t = host.shadowRoot.getElementById('tip').getBoundingClientRect(), m = document.getElementById('dni-error').getBoundingClientRect();
+              return !(t.right <= m.left || t.left >= m.right || t.bottom <= m.top || t.top >= m.bottom); }""")
+            r.check('guía (simulación): the instruction does not cover the site\'s error message', not covers)
+            r.check('guía (simulación): a site validation error comes first: it explains the site message and marks the field (text alone is not correct)',
+                    ok and '7 u 8 números' in err and page.evaluate("document.querySelector('[data-navega-focus]')?.id") == 'dni', err)
+            r.shot(page, 'guia-error-dni')
+            page.locator('#dni').fill('00000000')
+            page.keyboard.press('Tab')
+        if name == 'Teléfono':
+            page.locator('#telefono').fill('abc')
+            page.keyboard.press('Tab')
+            time.sleep(0.8)
+            r.check('guía (simulación): a value the browser rejects (type/format) does not count as answered', '«Teléfono»' in p.locator('#intent-step').inner_text(), p.locator('#intent-step').inner_text())
+            p.locator('#guide-pause').click()
+            page.locator('#telefono').fill('0000000000')
+            page.keyboard.press('Tab')
+            time.sleep(0.8)
+            paused = '«Teléfono»' in p.locator('#intent-step').inner_text() and not page.evaluate(tip_js)['shown']
+            p.locator('#guide-pause').click()
+            ok, _ = wait_text(p.locator('#intent-step'), '«Obra social', timeout=5)
+            r.check('guía (simulación): «Pausar guía» stops following (no tip, no changes); «Reanudar guía» picks up from the page state', paused and ok)
+        if act:
+            act()
+    panel_clicks = page.evaluate('window.__panelClicks')
+    r.check('guía (simulación): each step follows the page state with no «Siguiente paso» (a read-only prefilled field is skipped)', order_ok, ' / '.join(s.split('Siguiente paso: ')[-1][:40] for s in seen))
+    r.check('guía (simulación): the short instruction is next to the highlighted element, never over it, another field or the panel, and lets clicks through', tip_ok, tips)
     aria = [s for s in seen if '«Modalidad»' in s or '«Obra social' in s]
     r.check('turnos: fields and groups marked only with aria-required are recommended as next step, not skipped',
             len(aria) == 2 and all('Siguiente paso:' in s for s in aria), aria)
     r.check('turnos: NAVEGA-IA never filled a field (each was empty when highlighted)', empty_ok)
     r.check('turnos: no disabled control is highlighted', enabled_ok)
     r.check('turnos: a choice group is highlighted as a whole and the panel says any available option is fine', group_ok)
-    step = p.locator('#intent-step').inner_text()
+    ok, step = wait_text(p.locator('#intent-step'), 'si usar «Confirmar turno»', timeout=5)
     r.check('turnos: at the end it stops before the final submission and leaves the decision to the person',
-            '«Confirmar turno»' in step and 'vos decidís' in step and 'no lo pulsa' in p.locator('#intent-limit').inner_text()
+            ok and 'vos decidís' in step and 'no lo pulsa' in p.locator('#intent-limit').inner_text()
             and page.evaluate(HIGHLIGHTED) == ['Confirmar turno'], step)
+    r.check('guía (simulación): from acceptance to the final step, the only panel clicks were pause and resume (2), not one per field', panel_clicks == 2, panel_clicks)
     r.check('turnos: nothing was submitted', page.evaluate('window.__submits') == 0)
     r.shot(page, 'turnos-7-antes-del-envio')
     page.evaluate("document.getElementById('confirmar').disabled = true")
-    p.locator('#intent-next').click()
-    step = p.locator('#intent-step').inner_text()
+    ok, step = wait_text(p.locator('#intent-step'), 'todavía no está disponible', timeout=5)
     r.check('turnos: a disabled submit button is not recommended; the panel says it is not available yet',
-            'todavía no está disponible' in step and not page.evaluate(HIGHLIGHTED), step)
+            ok and not page.evaluate(HIGHLIGHTED), step)
     page.evaluate("document.getElementById('confirmar').disabled = false")
+    ok, step = wait_text(p.locator('#intent-step'), 'si usar «Confirmar turno»', timeout=5)
+    r.check('guía (simulación): when the site enables the submit button again, the guide updates by itself', ok, step)
+    page.evaluate("document.getElementById('obra').closest('p,div,label')?.remove(); document.getElementById('obra')?.remove(); document.querySelector('label[for=obra]')?.remove()")
+    page.evaluate("document.getElementById('telefono').value = ''; document.getElementById('telefono').dispatchEvent(new Event('change', {bubbles: true}))")
+    page.locator('#telefono').focus(); page.keyboard.press('Tab')
+    ok, step = wait_text(p.locator('#intent-step'), '«Teléfono»', timeout=5)
+    r.check('guía (simulación): when the page changes (a field is emptied, another disappears), the guide updates to the real state', ok, step)
     # A radio group marked only with aria-required is still announced as required by the field-by-field guide.
     page.evaluate("document.querySelectorAll('input[name=dia]').forEach(r => { r.required = false; r.setAttribute('aria-required', 'true'); })")
+    secondary(p)
     expand(p, '#tools')
     p.locator('#h-form').click()
     while '«Día»' not in p.locator('#form-step').inner_text() and p.locator('#form-next').is_enabled():
@@ -605,11 +699,7 @@ def list_states_flow(ctx, worker, url, r):
     p.locator('#intent-filter').fill('vacunacion')
     names = [b.inner_text() for b in p.locator('#intent-options button').all()]
     r.check('lista: the filter searches the whole row, beyond the shortened label', sum('Pediatría' in n for n in names) == 1, names)
-    expand(p, 'details:has(#obs-consent)')
-    p.locator('#obs-consent').check()
-    p.locator('#obs-start').click()
-    page.mouse.click(5, 300)
-    ok, text = wait_text(p.locator('#obs-status'), 'Midiendo')
+    ok, text = start_measuring(p, page)
     r.check('lista: a completed progress indicator on the page is not taken as loading (measurement runs)', ok, text)
     p.locator('#intent-options button', has_text='Pediatría').click()
     step = p.locator('#intent-step').inner_text()
@@ -661,6 +751,10 @@ def real_turnos_flow(ctx, worker, r):
             'seleccionTurno' in href and 'Sacar turno' in step, f'{step} | {href}')
     r.check('argentina.gob.ar/turnos: it explains the other site, the new tab, how to re-activate and that login is next',
             all(t in limit for t in ('turnos.argentina.gob.ar', 'pestaña nueva', 'Activar en esta página', 'Mi Argentina')), limit)
+    time.sleep(0.6)
+    t = page.evaluate(TIP_JS)
+    r.check('guía (sitio real): the short instruction is next to the real «Sacar turno», not over it or the panel, and lets clicks through',
+            t['shown'] and t['apart'] and t['through'] and 'Sacar turno' in t['text'], t)
     r.shot(page, 'real-1-tramite-elegido')
     with ctx.expect_page() as popup:
         page.locator('[data-navega-focus]').click()  # the person uses the highlighted link

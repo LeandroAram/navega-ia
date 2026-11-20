@@ -108,3 +108,13 @@ Objetivo del incremento: demostrar que, si una persona tiene dificultades para s
 - Recorrido real: argentina.gob.ar/turnos → turnos.argentina.gob.ar → ingreso de Mi Argentina. La asistencia se interrumpe al cambiar de dominio y se explica cómo reactivarla.
 - Grupos de opciones: se resalta el grupo completo y se aclara que cualquiera de las opciones disponibles sirve.
 - La simulación se mantiene como prueba de regresión. Llegar al inicio de sesión no es obtener un turno.
+
+## 0.6.0 — Guía de un paso por vez (en revisión)
+
+- Instrucción breve junto al elemento resaltado, que no lo tapa ni bloquea su uso.
+- Avance automático según el estado real de la página; las elecciones las hace la persona.
+- Los errores de validación del sitio o del navegador se explican primero.
+- Panel reducido durante el acompañamiento, con pausa, salida y «Más ayudas».
+- El resaltado se actualiza si cambia la página, desaparece el elemento o la persona vuelve atrás.
+- Comparación antes/después reproducible: `tests/e2e/compare_guide.py` (solo simulación).
+- La medición y su formato no cambiaron: las exportaciones siguen con `extension_version` 0.5.0, y no se modificaron `ml/`, `python/` ni el Lab (entregables de Minería de Datos).
