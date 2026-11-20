@@ -513,11 +513,14 @@ def turnos_flow(ctx, worker, url, r):
     session = json.dumps(storage(worker, 'session'), ensure_ascii=False)
     r.check('turnos: only the objective code is kept, never the typed words', '"intent": "turno"' in session and 'Quiero' not in session, session)
     ok, text = start_measuring(p, page)
+    secondary(p)  # the person leaves «Más ayudas» open
     struggle(page)
     shown = wait_offer(p)
     r.check('turnos (accept): automatic offer appears', shown, p.locator('#obs-signals').inner_text())
     if shown:
         p.locator('#offer-yes').click()
+    r.check('guía (simulación): accepting help returns to the reduced panel even if «Más ayudas» was open',
+            p.locator('#guide-more').inner_text() == 'Más ayudas' and not p.locator('#tools').is_visible())
     step = p.locator('#intent-step').inner_text()
     r.check('turnos (accept): accepting highlights a pertinent control and explains a concrete next step',
             'Siguiente paso: usá el enlace «Turnos»' in step and page.evaluate(HIGHLIGHTED) == ['Turnos'] and p.locator('#choices').is_hidden(), step)

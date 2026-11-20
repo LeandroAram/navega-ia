@@ -688,10 +688,10 @@
       onChange?.(true);
       return decision;
     }
-    get('offer-yes').addEventListener('click', () => { hideOffer(); update({type: 'offer_accepted'}); if (intent) intentStep(); else { showChoices(true); askIntent(); } }, {signal});
+    get('offer-yes').addEventListener('click', () => { hideOffer(); update({type: 'offer_accepted'}); expanded = false; if (intent) intentStep(); else { showChoices(true); askIntent(); } }, {signal});
     get('offer-no').addEventListener('click', () => { hideOffer(); update({type: 'offer_rejected'}); status('Entendido. No volveremos a sugerir por un rato. «Necesito ayuda» sigue disponible.'); }, {signal});
     get('offer-never').addEventListener('click', () => { hideOffer(); update({type: 'offer_rejected'}); observation?.suppressOffers(); status('No se ofrecerá más ayuda automática en esta pestaña. Podés pedirla con «Necesito ayuda».'); }, {signal});
-    get('need-help').addEventListener('click', () => { if (intent) intentStep(); else { showChoices(false); askIntent(); } }, {signal});
+    get('need-help').addEventListener('click', () => { if (intent) { expanded = false; intentStep(); } else { showChoices(false); askIntent(); } }, {signal});
     get('intent-turno').addEventListener('click', () => setIntent('turno'), {signal});
     get('intent-set').addEventListener('click', () => { const text = get('intent-q').value; setIntent(Intent.parse(text), text); }, {signal});  // the text is not stored
     get('intent-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); get('intent-set').click(); } }, {signal});
