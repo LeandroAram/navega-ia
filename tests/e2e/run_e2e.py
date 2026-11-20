@@ -627,6 +627,8 @@ def turnos_flow(ctx, worker, url, r):
     r.check('turnos: a disabled submit button is not recommended; the panel says it is not available yet',
             ok and not page.evaluate(HIGHLIGHTED), step)
     page.evaluate("document.getElementById('confirmar').disabled = false")
+    ok, step = wait_text(p.locator('#intent-step'), 'si usar «Confirmar turno»', timeout=5)
+    r.check('guía (simulación): when the site enables the submit button again, the guide updates by itself', ok, step)
     page.evaluate("document.getElementById('obra').closest('p,div,label')?.remove(); document.getElementById('obra')?.remove(); document.querySelector('label[for=obra]')?.remove()")
     page.evaluate("document.getElementById('telefono').value = ''; document.getElementById('telefono').dispatchEvent(new Event('change', {bubbles: true}))")
     page.locator('#telefono').focus(); page.keyboard.press('Tab')

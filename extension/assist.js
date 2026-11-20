@@ -522,13 +522,14 @@
     window.addEventListener('popstate', schedule, {signal});
     document.addEventListener('invalid', pageChange, {capture: true, signal});
     window.addEventListener('hashchange', schedule, {signal});
-    let invalidCount = 0;
+    let invalidCount = 0, disabledCount = 0;
+    const DISABLED = 'button:disabled,input[type="submit"]:disabled,[aria-disabled="true"]';
     const watch = new MutationObserver(() => {
-      const now = document.querySelectorAll('[aria-invalid="true"]').length;
-      // The highlighted element disappeared, or the site marked or cleared an error.
-      if ((highlighted && (!highlighted.isConnected || !visible(highlighted))) || now !== invalidCount) { invalidCount = now; schedule(); }
+      const now = document.querySelectorAll('[aria-invalid="true"]').length, off = document.querySelectorAll(DISABLED).length;
+      // The highlighted element disappeared, the site marked or cleared an error, or enabled or disabled a control.
+      if ((highlighted && (!highlighted.isConnected || !visible(highlighted))) || now !== invalidCount || off !== disabledCount) { invalidCount = now; disabledCount = off; schedule(); }
     });
-    watch.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['aria-invalid', 'hidden', 'style', 'class', 'disabled']});
+    watch.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['aria-invalid', 'aria-disabled', 'hidden', 'style', 'class', 'disabled']});
     signal.addEventListener('abort', () => { watch.disconnect(); clearInterval(tipTimer); clearTimeout(recompute); tipHost.remove(); }, {once: true});
     // The site's own message for a field: aria-errormessage / aria-describedby, else the browser's validation message.
     function errorText(el) {
