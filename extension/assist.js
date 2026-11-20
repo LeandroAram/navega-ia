@@ -241,7 +241,9 @@
       if (!el?.isConnected) { status('Ese elemento ya no está en la página.'); return; }
       observation?.ignoreFor(1500);
       highlighted = el; el.setAttribute(mark, '');
-      el.scrollIntoView({block: quiet ? 'nearest' : 'center', behavior: profile.preferences.reduce_motion ? 'auto' : 'smooth'});
+      // When following the page, scroll only if the element is near an edge, leaving room for the instruction.
+      const box = el.getBoundingClientRect(), edge = box.top < 80 || box.bottom > innerHeight - 140;
+      el.scrollIntoView({block: quiet && !edge ? 'nearest' : 'center', behavior: profile.preferences.reduce_motion ? 'auto' : 'smooth'});
       // Focus only form fields or controls, never activate them.
       if (focus && el.matches(CONTROL)) el.focus({preventScroll: true});
     }
@@ -469,26 +471,41 @@
       const el = highlighted;
       if (!guiding || paused || !el?.isConnected || !tipText || !visible(el)) { tip.hidden = true; return; }
       tip.textContent = tipText; tip.hidden = false;
-      const r = el.getBoundingClientRect(), w = Math.min(260, innerWidth - 16), h = tip.offsetHeight, gap = 10;
+      const r = el.getBoundingClientRect(), gap = 10;
       const panel = host.getBoundingClientRect();
-      // Besides the panel, keep the site's own messages for the element (its error text) uncovered.
+      // Besides the panel, keep the site's own messages for the element (its error text) uncovered,
+      // and the other fields of the form, so the instruction never covers what the person may use next.
       const ids = [el.getAttribute('aria-errormessage'), el.getAttribute('aria-describedby')].filter(Boolean).join(' ').split(/\s+/);
-      const avoid = [panel, ...ids.map(id => id && document.getElementById(id)).filter(e => e && visible(e)).map(e => e.getBoundingClientRect())];
-      const spots = [[r.right + gap, r.top], [r.left - gap - w, r.top], [r.left, r.bottom + gap], [r.left, r.top - gap - h]];
-      const fits = ([x, y]) => x >= 4 && y >= 4 && x + w <= innerWidth - 4 && y + h <= innerHeight - 4;
-      const clear = ([x, y]) => avoid.every(b => x + w <= b.left || x >= b.right || y + h <= b.top || y >= b.bottom);
-      const [x, y] = spots.find(s => fits(s) && clear(s)) || spots.find(fits) || [4, Math.min(innerHeight - h - 4, r.bottom + gap)];
-      tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(y) + 'px'; tip.style.width = w + 'px';
+      const scope = el.closest('form') || document.body;
+      const others = [...scope.querySelectorAll('input:not([type="hidden"]),select,textarea,button,label,legend')].filter(visible).map(textRect);
+      const avoid = [panel, ...ids.map(id => id && document.getElementById(id)).filter(e => e && visible(e)).map(e => e.getBoundingClientRect()), ...others];
+      const inside = Math.max(...partsOf(el).map(p => p.right), r.left);
+      let best = null;
+      // Try a wide instruction first, then narrower ones; a wide element (a group) can hold it in its own empty space.
+      for (const width of [260, 200, 160]) {
+        const w = Math.min(width, innerWidth - 16);
+        tip.style.width = w + 'px';
+        const h = tip.offsetHeight;
+        const spots = [[r.right + gap, r.top], [r.left - gap - w, r.top], [inside + gap * 2, r.top + gap], [r.left, r.bottom + gap], [r.left, r.top - gap - h]];
+        const fits = ([x, y]) => x >= 4 && y >= 4 && x + w <= innerWidth - 4 && y + h <= innerHeight - 4;
+        const clearOf = ([x, y], list) => list.every(b => x + w <= b.left || x >= b.right || y + h <= b.top || y >= b.bottom);
+        const spot = spots.find(s => fits(s) && clearOf(s, avoid));
+        if (spot) { best = {spot, w}; break; }
+        if (!best && width === 160) best = {spot: spots.find(s => fits(s) && clearOf(s, [panel])) || spots.find(fits) || [4, Math.min(innerHeight - h - 4, r.bottom + gap)], w};
+      }
+      const [x, y] = best.spot, w = best.w;
+      tip.style.width = w + 'px'; tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(y) + 'px';
     }
     // If the docked panel covers a control of the highlighted element, move the panel to the other side (once per element).
     let movedFor = null;
     // What the person uses in the element: its controls, and the text of its labels (not their empty width).
+    function textRect(p) {
+      if (!p.matches('label,legend')) return p.getBoundingClientRect();
+      const range = document.createRange(); range.selectNodeContents(p); return range.getBoundingClientRect();
+    }
     function partsOf(el) {
       if (el.matches(CONTROL)) return [el.getBoundingClientRect()];
-      return [...el.querySelectorAll('input,select,textarea,button,a[href],label,legend')].filter(visible).map(p => {
-        if (!p.matches('label,legend')) return p.getBoundingClientRect();
-        const range = document.createRange(); range.selectNodeContents(p); return range.getBoundingClientRect();
-      });
+      return [...el.querySelectorAll('input,select,textarea,button,a[href],label,legend')].filter(visible).map(textRect);
     }
     function keepClear() {
       const el = highlighted;

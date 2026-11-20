@@ -385,7 +385,10 @@ TIP_JS = """() => { const host = [...document.querySelectorAll('[data-navega-own
       const parts = (el.matches('input,select,textarea,button,a') ? [el] : [...el.querySelectorAll('input,select,textarea,button,a[href],label,legend')]).map(x => {
         if (!x.matches('label,legend')) return x.getBoundingClientRect(); const g = document.createRange(); g.selectNodeContents(x); return g.getBoundingClientRect(); });
       const hit = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2);
-      return {shown: true, text: tip.textContent, apart: apart(t, r) && parts.every(x => apart(x, panel)), tipEl: apart(t, r), t: [t.left, t.top, t.right, t.bottom].map(Math.round), r: [r.left, r.top, r.right, r.bottom].map(Math.round), vh: innerHeight, through: hit !== host, near: Math.abs(t.top - r.top) < 160 || Math.abs(t.left - r.left) < 400}; }"""
+      const scope = el.closest('form') || document.body;
+      const others = [...scope.querySelectorAll('input:not([type=hidden]),select,textarea,button,label,legend')].filter(x => x.getClientRects().length).map(x => {
+        if (!x.matches('label,legend')) return x.getBoundingClientRect(); const g = document.createRange(); g.selectNodeContents(x); return g.getBoundingClientRect(); });
+      return {shown: true, text: tip.textContent, apart: parts.every(x => apart(t, x) && apart(x, panel)) && others.every(x => apart(t, x)), tipEl: apart(t, r), t: [t.left, t.top, t.right, t.bottom].map(Math.round), r: [r.left, r.top, r.right, r.bottom].map(Math.round), vh: innerHeight, through: hit !== host, near: Math.abs(t.top - r.top) < 160 || Math.abs(t.left - r.left) < 400}; }"""
 
 
 def secondary(p):
@@ -618,7 +621,7 @@ def turnos_flow(ctx, worker, url, r):
             act()
     panel_clicks = page.evaluate('window.__panelClicks')
     r.check('guía (simulación): each step follows the page state with no «Siguiente paso» (a read-only prefilled field is skipped)', order_ok, ' / '.join(s.split('Siguiente paso: ')[-1][:40] for s in seen))
-    r.check('guía (simulación): the short instruction is next to the highlighted element, never over it or the panel, and lets clicks through', tip_ok, tips)
+    r.check('guía (simulación): the short instruction is next to the highlighted element, never over it, another field or the panel, and lets clicks through', tip_ok, tips)
     aria = [s for s in seen if '«Modalidad»' in s or '«Obra social' in s]
     r.check('turnos: fields and groups marked only with aria-required are recommended as next step, not skipped',
             len(aria) == 2 and all('Siguiente paso:' in s for s in aria), aria)
