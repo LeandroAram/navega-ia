@@ -471,9 +471,12 @@
       tip.textContent = tipText; tip.hidden = false;
       const r = el.getBoundingClientRect(), w = Math.min(260, innerWidth - 16), h = tip.offsetHeight, gap = 10;
       const panel = host.getBoundingClientRect();
+      // Besides the panel, keep the site's own messages for the element (its error text) uncovered.
+      const ids = [el.getAttribute('aria-errormessage'), el.getAttribute('aria-describedby')].filter(Boolean).join(' ').split(/\s+/);
+      const avoid = [panel, ...ids.map(id => id && document.getElementById(id)).filter(e => e && visible(e)).map(e => e.getBoundingClientRect())];
       const spots = [[r.right + gap, r.top], [r.left - gap - w, r.top], [r.left, r.bottom + gap], [r.left, r.top - gap - h]];
       const fits = ([x, y]) => x >= 4 && y >= 4 && x + w <= innerWidth - 4 && y + h <= innerHeight - 4;
-      const clear = ([x, y]) => x + w <= panel.left || x >= panel.right || y + h <= panel.top || y >= panel.bottom;
+      const clear = ([x, y]) => avoid.every(b => x + w <= b.left || x >= b.right || y + h <= b.top || y >= b.bottom);
       const [x, y] = spots.find(s => fits(s) && clear(s)) || spots.find(fits) || [4, Math.min(innerHeight - h - 4, r.bottom + gap)];
       tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(y) + 'px'; tip.style.width = w + 'px';
     }

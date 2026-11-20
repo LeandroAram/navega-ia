@@ -591,6 +591,11 @@ def turnos_flow(ctx, worker, url, r):
             page.locator('#dni').fill('12.345.678')
             page.keyboard.press('Tab')
             ok, err = wait_text(p.locator('#intent-step'), 'Primero corregí «DNI»', timeout=5)
+            time.sleep(0.5)
+            covers = page.evaluate("""() => { const host = [...document.querySelectorAll('[data-navega-own]')].find(h => h.shadowRoot?.getElementById('tip'));
+              const t = host.shadowRoot.getElementById('tip').getBoundingClientRect(), m = document.getElementById('dni-error').getBoundingClientRect();
+              return !(t.right <= m.left || t.left >= m.right || t.bottom <= m.top || t.top >= m.bottom); }""")
+            r.check('guía (simulación): the instruction does not cover the site\'s error message', not covers)
             r.check('guía (simulación): a site validation error comes first: it explains the site message and marks the field (text alone is not correct)',
                     ok and '7 u 8 números' in err and page.evaluate("document.querySelector('[data-navega-focus]')?.id") == 'dni', err)
             r.shot(page, 'guia-error-dni')
