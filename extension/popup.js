@@ -54,8 +54,8 @@ async function init() {
     $('perm-box').hidden = false;
     const renderPerm = granted => {
       $('perm-text').textContent = granted
-        ? `Permiso activo solo para ${host}: si volvés acá después de iniciar sesión en otro sitio, la guía se retoma sola.`
-        : `Opcional (solo para ${host}): permite reabrir la guía automáticamente si un inicio de sesión te saca de este sitio y volvés. Nunca pide acceso a todos los sitios ni lee contraseñas.`;
+        ? `Permiso activo solo para ${host}: la guía continúa sola al cambiar de página en este sitio o al volver de un inicio de sesión.`
+        : `Opcional (solo para ${host}): permite que la guía continúe sola al pasar de página en este sitio y al volver de un inicio de sesión. Sin este permiso, podés retomar en un clic desde este menú. Nunca pide acceso a todos los sitios ni lee contraseñas.`;
       $('perm-btn').textContent = granted ? `Quitar permiso automático en ${host}` : `Permitir retomar sola en ${host}`;
       $('perm-btn').onclick = async () => {
         $('perm-btn').disabled = true;

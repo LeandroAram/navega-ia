@@ -535,10 +535,16 @@
       const withSubmit = c => !c.form && !!c.submit && formSteps(c, sensitive).steps.some(s => s.required);
       return forms.find(c => mentions(c)) || forms.find(inUse) || forms.find(withSubmit) || null;
     }
-    // Whether a required field has an answer, without reading what it holds: the browser's validity flag for native
-    // required fields, the checked state for choices, and for fields marked only with aria-required, whether the
-    // person edited them in this page (the event, not its content).
+    // Whether a required field has an answer, without storing or sending what it holds: the browser's validity flag
+    // for native required fields, the checked state for choices, and for fields marked only with aria-required,
+    // whether the person edited them in this page AND the field is currently non-empty.
     const edited = new WeakSet();
+    function hasContent(el) {
+      if (el.matches('select')) return el.value !== '';
+      if (el.matches('input[type="password"]')) return el.value.length > 0;
+      if (typeof el.value === 'string') return el.value.trim().length > 0;
+      return Boolean(el.textContent && el.textContent.trim().length > 0);
+    }
     const radios = (el, form) => {
       const k = radioKey(el);
       return (form.form ? fieldsOf(form.form) : form.loose).filter(r => radioKey(r) === k);
@@ -553,9 +559,13 @@
       // Text alone is not an answer: the browser's own checks (format, length, pattern) and the site's error mark count too.
       if (el.getAttribute('aria-invalid') === 'true') return false;
       if (el.required) return el.validity.valid;
-      return edited.has(el) && (!el.willValidate || el.validity.valid);
+      return edited.has(el) && hasContent(el) && (!el.willValidate || el.validity.valid);
     }
-    const markEdited = event => { if (event.isTrusted && !event.composedPath().includes(host) && event.target?.matches?.(FIELD)) edited.add(event.target); };
+    const markEdited = event => {
+      if (!event.isTrusted || event.composedPath().includes(host) || !event.target?.matches?.(FIELD)) return;
+      if (hasContent(event.target)) edited.add(event.target);
+      else edited.delete(event.target);
+    };
     document.addEventListener('input', markEdited, {capture: true, signal});
     document.addEventListener('change', markEdited, {capture: true, signal});
     // --- one step at a time: a short instruction next to the highlighted element, updated from the page's real state ---
@@ -709,7 +719,9 @@
     document.addEventListener('input', event => {
       if (event.composedPath().includes(host) || event.composedPath().includes(tipHost)) return;
       const t = event.target;
-      if (t && (t === highlighted || highlighted?.contains?.(t)) && (t.getAttribute?.('aria-invalid') === 'true' || (t.willValidate && !t.validity?.valid))) schedule();
+      if (!t) return;
+      if ((t === highlighted || highlighted?.contains?.(t)) && (t.getAttribute?.('aria-invalid') === 'true' || (t.willValidate && !t.validity?.valid))) schedule();
+      else if (t.matches?.(FIELD) && !hasContent(t)) schedule();
     }, {capture: true, signal});
     window.addEventListener('popstate', schedule, {signal});
     window.addEventListener('pageshow', schedule, {signal});

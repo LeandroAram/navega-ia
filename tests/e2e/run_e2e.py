@@ -642,6 +642,18 @@ def turnos_flow(ctx, worker, url, r):
     page.evaluate("document.getElementById('confirmar').disabled = false")
     ok, step = wait_text(p.locator('#intent-step'), 'si usar «Confirmar turno»', timeout=5)
     r.check('guía (simulación): when the site enables the submit button again, the guide updates by itself', ok, step)
+    # Regression: clearing a text field marked only with aria-required="true" must return the guide to that field,
+    # never keep recommending «Confirmar turno» and never store the typed content.
+    page.locator('#obra').click()
+    page.locator('#obra').fill('')
+    page.keyboard.press('Tab')
+    ok_cleared, step_cleared = wait_text(p.locator('#intent-step'), '«Obra social', timeout=5)
+    hi_cleared = page.evaluate("document.querySelector('[data-navega-focus]')?.id || ''")
+    stored_blob = json.dumps(worker.evaluate("async () => ({s: await chrome.storage.session.get(null), l: await chrome.storage.local.get(null)})"))
+    r.check('guía (simulación): al vaciar un campo con solo aria-required="true", vuelve a señalarlo y no recomienda «Confirmar turno»',
+            ok_cleared and 'Confirmar turno' not in step_cleared and 'ya tienen respuesta' not in step_cleared
+            and hi_cleared == 'obra' and 'ninguna' not in stored_blob.lower(),
+            f'{step_cleared} | focus={hi_cleared}')
     page.evaluate("document.getElementById('obra').closest('p,div,label')?.remove(); document.getElementById('obra')?.remove(); document.querySelector('label[for=obra]')?.remove()")
     page.evaluate("document.getElementById('telefono').value = ''; document.getElementById('telefono').dispatchEvent(new Event('change', {bubbles: true}))")
     page.locator('#telefono').focus(); page.keyboard.press('Tab')
@@ -853,6 +865,86 @@ def narrow_zoom_and_errors_flow(ctx, worker, url, r):
     page.close()
 
 
+def real_doctoralia_after_listing(page, r, panel_clicks, prefix='doctoralia'):
+    """Steps 2-4 on Doctoralia starting from the real specialty listing (no personal data or booking created)."""
+    p = panel(page)
+    ok_persist, step2 = wait_text(p.locator('#intent-step'), 'horario', timeout=15)
+    hi2 = page.evaluate("""() => {
+      const el = document.querySelector('[data-navega-focus]');
+      if (!el) return null;
+      const st = getComputedStyle(el);
+      return {text: (el.innerText || '').trim(), cls: el.className || '', deco: st.textDecorationLine || ''};
+    }""")
+    r.check(f'{prefix} (2/4 listado): mantiene objetivo sola (0 clics en panel) y resalta horario disponible, no tachado',
+            ok_persist and hi2 is not None and 'line-through' not in hi2['deco'] and 'booked' not in hi2['cls'],
+            f'{step2} | {hi2}')
+    r.shot(page, 'doctoralia-2-listado')
+
+    # Step 3: Click a real available slot to reach «Datos relativos a la cita» (no personal data typed)
+    page.locator('[data-navega-focus]').first.click()
+    page.wait_for_url('**/booking/**', timeout=30000)
+    time.sleep(2.5)
+    p = panel(page)
+    ok_book, step3 = wait_text(p.locator('#intent-now'), 'sacar un turno', timeout=15)
+    step3_text = p.locator('#intent-step').inner_text()
+    r.check(f'{prefix} (3/4 datos de cita): mantiene objetivo sola tras elegir horario y acompaña la pantalla de cita',
+            ok_book and ('booking' in page.url), f'{page.url} | {step3_text}')
+    r.shot(page, 'doctoralia-3-datos-cita')
+
+    # Verify Back navigation updates the guide to the listing page automatically
+    page.go_back(wait_until='domcontentloaded', timeout=30000)
+    time.sleep(2.0)
+    p = panel(page)
+    ok_back, step_back = wait_text(p.locator('#intent-step'), 'horario', timeout=15)
+    r.check(f'{prefix} (volver atrás): al volver al listado, la guía actualiza sola al estado actual',
+            ok_back, step_back)
+
+    # Go forward again to booking screen and advance only using non-personal options («Pido turno sin obra social» + «Continuar») to reach auth screen
+    page.go_forward(wait_until='domcontentloaded', timeout=30000)
+    time.sleep(2.0)
+    try:
+        sin_os = page.locator('text=Pido turno sin obra social').first
+        if sin_os.is_visible(timeout=3000):
+            sin_os.click()
+            time.sleep(1.2)
+    except Exception:
+        pass
+    p = panel(page)
+    ok_review, step_review = wait_text(p.locator('#intent-step'), 'Continuar', timeout=8)
+    r.check(f'{prefix} (revisión previa): con los datos de cita respondidos, la guía pasa sola a «Continuar» y deja la decisión a la persona',
+            ok_review and 'vos decidís' in step_review, step_review)
+    r.shot(page, 'doctoralia-3b-revision')
+    try:
+        primera = page.locator('input[type="radio"]:checked')
+        if primera.count() == 0:
+            page.locator('input[type="radio"]').first.click(force=True)
+            time.sleep(0.5)
+    except Exception:
+        pass
+    try:
+        cont = page.locator('button:has-text("Continuar")').first
+        if cont.is_visible(timeout=3000) and not cont.is_disabled():
+            cont.click()
+            page.wait_for_url('**/authentication/**', timeout=15000)
+            time.sleep(2.0)
+    except Exception:
+        pass
+
+    # Step 4: On authentication screen (email/SSO, no password field), verify login detection & observation pause
+    p = panel(page)
+    ok_auth, step4 = wait_text(p.locator('#intent-step'), 'inicio de sesión', timeout=12)
+    limit4 = p.locator('#intent-limit').inner_text()
+    page.mouse.click(5, 300)
+    ok_pause, obs4 = wait_text(p.locator('#obs-status'), 'inicio de sesión', timeout=8)
+    r.check(f'{prefix} (autenticación): la medición se pausa sola mientras la persona inicia sesión',
+            ok_pause, obs4)
+    no_inputs_filled = page.evaluate("[...document.querySelectorAll('input[type=\"email\"],input[type=\"password\"],input[type=\"text\"]')].every(i => !i.value)")
+    r.check(f'{prefix} (4/4 autenticación): detecta login por correo/SSO, pausa observación y aclara que no es tener el turno',
+            ok_auth and 'no es tener el turno' in limit4 and 'pausada' in limit4.lower() and no_inputs_filled,
+            f'{page.url} | {step4} | {limit4} | panel_clicks={panel_clicks}')
+    r.shot(page, 'doctoralia-4-autenticacion')
+
+
 def real_doctoralia_flow(ctx, worker, r):
     """Sitio real: Doctoralia Argentina (www.doctoraliar.com). No inventa datos personales ni genera reservas."""
     page = ctx.new_page()
@@ -883,91 +975,139 @@ def real_doctoralia_flow(ctx, worker, r):
     # Optional numeric measurement (local only) so the login pause can be verified; it is consent, not guidance.
     start_measuring(p, page)
 
-    # Step 2: the person picks a specialty with the site's own link (same origin -> objective continues, 0 panel clicks)
+    # Step 2: the person picks a specialty via the site itself (NO silent page.goto fallback).
+    nav_ok, nav_detail = False, ''
     try:
-        page.locator('a:has-text("Médico clínico")').first.click(timeout=8000)
-        page.wait_for_url('**/medico-clinico**', timeout=30000)
-    except Exception:
-        page.goto('https://www.doctoraliar.com/medico-clinico', wait_until='domcontentloaded', timeout=45000)
-    time.sleep(2.5)
-    p = panel(page)
-    ok_persist, step2 = wait_text(p.locator('#intent-step'), 'horario', timeout=15)
-    hi2 = page.evaluate("""() => {
-      const el = document.querySelector('[data-navega-focus]');
-      if (!el) return null;
-      const st = getComputedStyle(el);
-      return {text: (el.innerText || '').trim(), cls: el.className || '', deco: st.textDecorationLine || ''};
-    }""")
-    r.check('doctoralia (2/4 listado): mantiene objetivo sola (0 clics en panel) y resalta horario disponible, no tachado',
-            ok_persist and hi2 is not None and 'line-through' not in hi2['deco'] and 'booked' not in hi2['cls'],
-            f'{step2} | {hi2}')
-    r.shot(page, 'doctoralia-2-listado')
+        link = page.locator('a:has-text("Médico clínico")').first
+        if link.is_visible(timeout=6000):
+            link.click()
+            page.wait_for_url('**/medico-clinico**', timeout=30000)
+            nav_ok, nav_detail = True, f'enlace del sitio -> {page.url}'
+        else:
+            nav_detail = 'enlace «Médico clínico» no visible en inicio'
+    except Exception as exc:
+        nav_detail = f'falló la elección de especialidad en el sitio: {exc}'
+    r.check('doctoralia (recorrido completo · elección de especialidad): navega al listado real desde el sitio sin goto',
+            nav_ok, nav_detail)
+    if nav_ok:
+        time.sleep(2.5)
+        real_doctoralia_after_listing(page, r, panel_clicks, prefix='doctoralia')
+        page.close()
+        return
 
-    # Step 3: Click a real available slot to reach «Datos relativos a la cita» (no personal data typed)
-    page.locator('[data-navega-focus]').first.click()
-    page.wait_for_url('**/booking/**', timeout=30000)
-    time.sleep(2.5)
-    p = panel(page)
-    # Wait for the guide to appear automatically on the appointment details screen
-    ok_book, step3 = wait_text(p.locator('#intent-now'), 'sacar un turno', timeout=15)
-    step3_text = p.locator('#intent-step').inner_text()
-    r.check('doctoralia (3/4 datos de cita): mantiene objetivo sola tras elegir horario y acompaña la pantalla de cita',
-            ok_book and ('booking' in page.url), f'{page.url} | {step3_text}')
-    r.shot(page, 'doctoralia-3-datos-cita')
-
-    # Verify Back navigation updates the guide to the listing page automatically
-    page.go_back(wait_until='domcontentloaded', timeout=30000)
-    time.sleep(2.0)
-    p = panel(page)
-    ok_back, step_back = wait_text(p.locator('#intent-step'), 'horario', timeout=15)
-    r.check('doctoralia (volver atrás): al volver al listado, la guía actualiza sola al estado actual',
-            ok_back, step_back)
-
-    # Go forward again to booking screen and advance only using non-personal options («Pido turno sin obra social» + «Sí/No» + «Continuar») to reach auth screen
-    page.go_forward(wait_until='domcontentloaded', timeout=30000)
-    time.sleep(2.0)
-    try:
-        sin_os = page.locator('text=Pido turno sin obra social').first
-        if sin_os.is_visible(timeout=3000):
-            sin_os.click()
-            time.sleep(1.2)
-    except Exception:
-        pass
-    p = panel(page)
-    ok_review, step_review = wait_text(p.locator('#intent-step'), 'Continuar', timeout=8)
-    r.check('doctoralia (revisión previa): con los datos de cita respondidos, la guía pasa sola a «Continuar» y deja la decisión a la persona',
-            ok_review and 'vos decidís' in step_review, step_review)
-    r.shot(page, 'doctoralia-3b-revision')
-    try:
-        primera = page.locator('input[type="radio"]:checked')
-        if primera.count() == 0:
-            page.locator('input[type="radio"]').first.click(force=True)
-            time.sleep(0.5)
-    except Exception:
-        pass
-    try:
-        cont = page.locator('button:has-text("Continuar")').first
-        if cont.is_visible(timeout=3000) and not cont.is_disabled():
-            cont.click()
-            page.wait_for_url('**/authentication/**', timeout=15000)
-            time.sleep(2.0)
-    except Exception:
-        pass
-
-    # Step 4: On authentication screen (email/SSO, no password field), verify login detection & observation pause
-    p = panel(page)
-    ok_auth, step4 = wait_text(p.locator('#intent-step'), 'inicio de sesión', timeout=12)
-    limit4 = p.locator('#intent-limit').inner_text()
-    page.mouse.click(5, 300)
-    ok_pause, obs4 = wait_text(p.locator('#obs-status'), 'inicio de sesión', timeout=8)
-    r.check('doctoralia (autenticación): la medición se pausa sola mientras la persona inicia sesión',
-            ok_pause, obs4)
-    no_inputs_filled = page.evaluate("[...document.querySelectorAll('input[type=\"email\"],input[type=\"password\"],input[type=\"text\"]')].every(i => !i.value)")
-    r.check('doctoralia (4/4 autenticación): detecta login por correo/SSO, pausa observación y aclara que no es tener el turno',
-            ok_auth and 'no es tener el turno' in limit4 and 'pausada' in limit4.lower() and no_inputs_filled,
-            f'{page.url} | {step4} | {limit4} | panel_clicks={panel_clicks}')
-    r.shot(page, 'doctoralia-4-autenticacion')
+    # If the full-flow specialty selection failed, keep that failure explicit and run subsequent steps separately.
     page.close()
+    sep = ctx.new_page()
+    sep.goto('https://www.doctoraliar.com/medico-clinico', wait_until='domcontentloaded', timeout=45000)
+    time.sleep(2.0)
+    activate(worker, sep)
+    sp = panel(sep)
+    sp.locator('#intent-turno').click()
+    start_measuring(sp, sep)
+    time.sleep(1.5)
+    real_doctoralia_after_listing(sep, r, panel_clicks=1, prefix='doctoralia (pasos posteriores aislados)')
+    sep.close()
+
+
+def minimal_permissions_flow(pw, args, r):
+    """Verify the unmodified manifest (no <all_urls>): 0 host permissions initially, badge + 1-click resume, and single-origin continuity only."""
+    orig_ext = ROOT / 'extension'
+    manifest = json.loads((orig_ext / 'manifest.json').read_text(encoding='utf-8'))
+    r.check('permisos mínimos (manifiesto original): sin host_permissions ni <all_urls>',
+            'host_permissions' not in manifest and manifest.get('permissions') == ['activeTab', 'scripting', 'storage'],
+            f"permissions={manifest.get('permissions')} host_permissions={manifest.get('host_permissions')}")
+
+    # Part A: load the exact unmodified extension/ folder (0 granted origin permissions).
+    flags = [f'--disable-extensions-except={orig_ext}', f'--load-extension={orig_ext}']
+    if args.headless:
+        flags.append('--headless=new')
+    ctx = pw.chromium.launch_persistent_context(
+        tempfile.mkdtemp(prefix='navega-minperm-'), headless=False, executable_path=args.chrome,
+        args=flags, viewport={'width': 1280, 'height': 900})
+    worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
+    perms0 = worker.evaluate("async () => await chrome.permissions.getAll()")
+    r.check('permisos mínimos (instalación limpia): 0 orígenes autorizados al instalar',
+            perms0.get('origins') == [], perms0)
+
+    page = ctx.new_page()
+    page.goto('https://www.doctoraliar.com/', wait_until='domcontentloaded', timeout=45000)
+    time.sleep(1.5)
+    for sel in ('#onetrust-accept-btn-handler', 'button:has-text("Aceptar")'):
+        try:
+            btn = page.locator(sel).first
+            if btn.is_visible(timeout=1500):
+                btn.click()
+                time.sleep(0.5)
+                break
+        except Exception:
+            pass
+    no_bg_access = worker.evaluate("""async () => {
+      const [tab] = await chrome.tabs.query({active: true});
+      try {
+        await chrome.scripting.executeScript({target: {tabId: tab.id}, func: () => 1});
+        return {ok: true};
+      } catch (e) {
+        return {ok: false, err: String(e)};
+      }
+    }""")
+    r.check('permisos mínimos (sin permiso de sitio): background no puede inyectar sin acción de la persona',
+            no_bg_access.get('ok') is False, no_bg_access)
+
+    # Seed the session objective as if the person activated via activeTab on doctoraliar.com, then navigate via real link.
+    tab_id = worker.evaluate("async () => (await chrome.tabs.query({active: true}))[0].id")
+    worker.evaluate("""async (tabId) => {
+      await chrome.storage.session.set({
+        ['assist:' + tabId]: {origin: 'https://www.doctoraliar.com', intent: 'turno'},
+        'assist:recent': {origin: 'https://www.doctoraliar.com', intent: 'turno', tabId, leftOrigin: false, at: Date.now()}
+      });
+    }""", tab_id)
+    page.locator('a:has-text("Médico clínico")').first.click(timeout=10000)
+    page.wait_for_url('**/medico-clinico**', timeout=30000)
+    time.sleep(2.0)
+    after_nav = worker.evaluate("""async (tabId) => {
+      const s = await chrome.storage.session.get(['assist:' + tabId, 'assist:recent']);
+      const badge = await chrome.action.getBadgeText({tabId});
+      return {active: s['assist:' + tabId] || null, recent: s['assist:recent'] || null, badge};
+    }""", tab_id)
+    r.check('permisos mínimos (sin permiso de sitio): al cambiar de página conserva objetivo reciente y muestra badge «•» para retomar en 1 clic',
+            after_nav['recent'] is not None and after_nav['recent'].get('intent') == 'turno' and after_nav['badge'] == '•',
+            after_nav)
+    ctx.close()
+
+    # Part B: single-origin permission ONLY for https://www.doctoraliar.com/* (never <all_urls>)
+    single_ext = Path(tempfile.mkdtemp(prefix='navega-single-origin-'))
+    shutil.copytree(orig_ext, single_ext, dirs_exist_ok=True)
+    m_single = json.loads((single_ext / 'manifest.json').read_text(encoding='utf-8'))
+    m_single['host_permissions'] = ['https://www.doctoraliar.com/*']
+    (single_ext / 'manifest.json').write_text(json.dumps(m_single), encoding='utf-8')
+    flags_b = [f'--disable-extensions-except={single_ext}', f'--load-extension={single_ext}']
+    if args.headless:
+        flags_b.append('--headless=new')
+    ctx_b = pw.chromium.launch_persistent_context(
+        tempfile.mkdtemp(prefix='navega-single-'), headless=False, executable_path=args.chrome,
+        args=flags_b, viewport={'width': 1280, 'height': 900})
+    worker_b = ctx_b.service_workers[0] if ctx_b.service_workers else ctx_b.wait_for_event('serviceworker')
+    perms_b = worker_b.evaluate("async () => await chrome.permissions.getAll()")
+    r.check('permisos mínimos (solo 1 origen): únicamente https://www.doctoraliar.com/* autorizado, sin <all_urls>',
+            perms_b.get('origins') == ['https://www.doctoraliar.com/*'], perms_b)
+    # Verify an unrelated origin cannot be accessed
+    other = ctx_b.new_page()
+    other.goto('https://example.com/', wait_until='domcontentloaded', timeout=30000)
+    other_access = worker_b.evaluate("""async () => {
+      const [tab] = await chrome.tabs.query({active: true});
+      try {
+        await chrome.scripting.executeScript({target: {tabId: tab.id}, func: () => 1});
+        return {ok: true};
+      } catch (e) {
+        return {ok: false, err: String(e)};
+      }
+    }""")
+    r.check('permisos mínimos (solo 1 origen): otro dominio (example.com) sigue bloqueado para la extensión',
+            other_access.get('ok') is False, other_access)
+    other.close()
+    # Run the full real Doctoralia flow with ONLY https://www.doctoraliar.com/*
+    real_doctoralia_flow(ctx_b, worker_b, r)
+    ctx_b.close()
 
 
 def main():
@@ -976,6 +1116,7 @@ def main():
     parser.add_argument('--out', default=str(ROOT / 'tests' / 'e2e' / 'out'))
     parser.add_argument('--external', action='store_true')
     parser.add_argument('--doctoralia', action='store_true')
+    parser.add_argument('--minimal-perms', action='store_true')
     parser.add_argument('--record-video', action='store_true')
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--only-turnos', action='store_true')
@@ -983,6 +1124,13 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     r = Report(out)
+    if args.minimal_perms:
+        with sync_playwright() as pw:
+            minimal_permissions_flow(pw, args, r)
+        (out / 'results.json').write_text(json.dumps(r.checks, indent=2, ensure_ascii=False), encoding='utf-8')
+        passed = sum(c['ok'] for c in r.checks)
+        print(f'{passed}/{len(r.checks)} checks passed')
+        sys.exit(0 if passed == len(r.checks) else 1)
     ext = test_extension_dir()
     server, url = serve_fixture()
     with sync_playwright() as pw:
