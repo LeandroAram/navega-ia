@@ -146,9 +146,13 @@ async function popupMessage(message, sender) {
     };
   }
   if (message.action === 'resume' && validIntent(message.intent)) {
+    const prev = freshRecent((await chrome.storage.session.get(RECENT_KEY))[RECENT_KEY]);
+    const keepOrigin = prev && prev.leftOrigin && prev.tabId === message.tabId && prev.origin !== origin && prev.intent === message.intent;
     await chrome.storage.session.set({
       [aKey]: {origin, intent: message.intent},
-      [RECENT_KEY]: {origin, intent: message.intent, tabId: message.tabId, leftOrigin: false, at: Date.now()}
+      [RECENT_KEY]: keepOrigin
+        ? {...prev, at: Date.now()}
+        : {origin, intent: message.intent, tabId: message.tabId, leftOrigin: false, at: Date.now()}
     });
     await setResumeBadge(message.tabId, false);
     return {ok:true};
