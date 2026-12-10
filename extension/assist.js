@@ -1015,18 +1015,20 @@
         if (applied) status('Se aplicaron tus adaptaciones guardadas. «Restaurar cambios» las quita en esta página.');
       }, () => {});
     }
-    if (connected) {
+    function syncIntent() {
+      if (!connected) return;
       assistRequest('load').then(r => {
-        if (signal.aborted || !r?.ok || !r.intent || !Intent.INTENTS[r.intent]) return;
+        if (signal.aborted || !r?.ok || !r.intent || !Intent.INTENTS[r.intent] || intent === r.intent) return;
         intent = r.intent;
         intentStep({focus: false});
         status(`Seguís con tu objetivo: ${Intent.INTENTS[intent].label}. ${get('intent-step').textContent}`);
       });
     }
+    syncIntent();
     signal.addEventListener('abort', () => { clearHighlight(); style.remove(); if (speaking) speechSynthesis.cancel(); if (connected) assistRequest('erase'); }, {once: true});
     paintAdaptations(); renderProfile();
     return {
-      consider, busy,
+      consider, busy, syncIntent,
       offerVisible: () => offerVisible,
       // Restore page appearance in this page without deleting the saved profile.
       restore() {
