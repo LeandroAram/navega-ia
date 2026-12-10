@@ -58,8 +58,8 @@
     page: 'Actúa en esta misma página.',
     self: 'Vuelve a cargar esta misma página.',
     external: d => d.blank
-      ? `Lleva a otro sitio (${d.host}) y se abre en una pestaña nueva. Esta pestaña conserva la asistencia; en la nueva NAVEGA-IA no está activa: tocá el icono de NAVEGA-IA, «Activar en esta página», y volvé a indicar tu objetivo.`
-      : `Lleva a otro sitio (${d.host}). Allí la asistencia se interrumpe: tocá el icono de NAVEGA-IA, «Activar en esta página», y volvé a indicar tu objetivo.`,
+      ? `Lleva a otro sitio (${d.host}) y se abre en una pestaña nueva. Tocá el icono de NAVEGA-IA allí para retomar tu objetivo en un clic.`
+      : `Lleva a otro sitio (${d.host}). Si es un inicio de sesión y volvés, la guía puede retomarse; en el otro sitio tocá el icono de NAVEGA-IA para retomar tu objetivo.`,
     whatsapp: 'Abre WhatsApp. NAVEGA-IA no puede acompañarte dentro de WhatsApp; ahí la conversación es con el servicio.',
     phone: 'Inicia una llamada telefónica. NAVEGA-IA no puede acompañar la llamada.',
     mail: 'Abre tu programa de correo. NAVEGA-IA no puede acompañar ahí.',
@@ -73,13 +73,14 @@
   }
   // What a site shows while it is not ready. Matched on short visible texts only, to tell the person what is happening.
   const LOADING = /\bcargando\b/i;
-  const ERROR = /(no se pudo|no pudimos|ocurri[oó] un error|error al cargar|servicio no disponible|intent[aá] (de )?nuevo m[aá]s tarde)/i;
-  const EMPTY = /(no se encontraron|sin resultados|no hay (resultados|turnos|tr[aá]mites|opciones)|ning[uú]n (dato|resultado))/i;
+  const ERROR = /(no se pudo|no pudimos|ocurri[oó] un error|error al cargar|servicio no disponible|intent[aá] (de )?nuevo m[aá]s tarde|error inesperado|temporalmente fuera de servicio)/i;
+  const EMPTY = /(no se encontraron|sin resultados|no hay (resultados|turnos|horarios|tr[aá]mites|opciones|cupos|disponibilidad)|sin turnos|sin disponibilidad|sin cupos|agenda completa|ning[uú]n (dato|resultado|turno|horario))/i;
   // Site-specific knowledge, observed on the given date. It explains what comes next on that site; it is not general compatibility.
   const SITE_RULES = [
     {host: 'www.argentina.gob.ar', path: /^\/turnos\/?$/, observed: '2026-11-18',
       note: 'En este sitio (observado el 18-11-2026), «Sacar turno» abre turnos.argentina.gob.ar, que lleva al ingreso de Mi Argentina (id.argentina.gob.ar). Iniciar sesión lo hacés vos.'},
-    {host: 'id.argentina.gob.ar', path: /^\/ingresar/, observed: '2026-11-18', login: 'Mi Argentina'}
+    {host: 'id.argentina.gob.ar', path: /^\/ingresar/, observed: '2026-11-18', login: 'Mi Argentina'},
+    {host: 'www.doctoraliar.com', path: /^\/booking\/authentication\//, observed: '2026-12-10', login: 'Doctoralia'}
   ];
   function siteRule(href) {
     let u; try { u = new URL(href); } catch { return null; }

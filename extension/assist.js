@@ -73,15 +73,26 @@
       return {...item, score};
     }).filter(i => i.score && i.name).sort((a, b) => b.score - a.score).slice(0, 8);
   }
+  const PROCEED_BTN = /^(continuar|siguiente|confirmar|reservar|agendar|solicitar|enviar)\b/i;
   const fieldsOf = form => [...form.querySelectorAll(FIELD)].filter(visible);
-  const submitOf = form => { const b = [...form.querySelectorAll('button:not([type="button"]):not([type="reset"]),input[type="submit"]')].find(visible); return b ? nameOf(b) || 'Enviar' : null; };
-  function headingFor(form) {
-    const inside = [...form.querySelectorAll('h1,h2,h3,h4,[role="heading"]')].find(visible);
+  const submitButtonOf = form => {
+    if (!form) return null;
+    const native = [...form.querySelectorAll('button:not([type="button"]):not([type="reset"]),input[type="submit"]')].find(visible);
+    if (native) return native;
+    return [...form.querySelectorAll('button,input[type="button"]')].find(b => visible(b) && PROCEED_BTN.test(nameOf(b))) || null;
+  };
+  const submitOf = form => { const b = submitButtonOf(form); return b ? nameOf(b) || 'Enviar' : null; };
+  function looseSubmit(loose) {
+    const scope = loose[0]?.closest('main,section,article') || document.body;
+    return [...scope.querySelectorAll('button,input[type="submit"],input[type="button"]')].find(b => visible(b) && !b.closest('[role="search"]') && PROCEED_BTN.test(nameOf(b))) || null;
+  }
+  function headingFor(node) {
+    const inside = node.querySelectorAll ? [...node.querySelectorAll('h1,h2,h3,h4,[role="heading"]')].find(visible) : null;
     if (inside) return textOf(inside);
-    const legend = [...form.querySelectorAll('legend')].find(visible);
+    const legend = node.querySelectorAll ? [...node.querySelectorAll('legend')].find(visible) : null;
     let before = legend ? textOf(legend) : '';
     for (const h of document.querySelectorAll('h1,h2,h3,h4,[role="heading"]')) {
-      if (!(h.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+      if (!(h.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
       if (visible(h)) before = textOf(h);
     }
     return before;
@@ -91,36 +102,69 @@
     const list = [...document.querySelectorAll('form')].filter(f => !own(f) && fieldsOf(f).length).map(form => {
       const fields = fieldsOf(form);
       const isSearch = form.matches('[role="search"]') || !!form.closest('[role="search"]') || (fields.length === 1 && fields[0].matches('input[type="search"]'));
-      const own = clip(form.getAttribute('aria-label') || (form.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => id && document.getElementById(id)).filter(Boolean).map(textOf).join(' ') || form.getAttribute('title') || '');
-      return {form, search: isSearch, name: own || (isSearch ? labelOf(fields[0]) : headingFor(form)), fields: fields.length, submit: submitOf(form)};
+      const ownName = clip(form.getAttribute('aria-label') || (form.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => id && document.getElementById(id)).filter(Boolean).map(textOf).join(' ') || form.getAttribute('title') || '');
+      return {form, search: isSearch, name: ownName || (isSearch ? labelOf(fields[0]) : headingFor(form)), fields: fields.length, submit: submitOf(form)};
     });
     const loose = [...document.querySelectorAll(FIELD)].filter(el => visible(el) && !el.closest('form'));
-    if (loose.length) list.push({form: null, loose, search: false, name: 'campos fuera de un formulario', fields: loose.length, submit: null});
+    if (loose.length) {
+      const btn = looseSubmit(loose);
+      const isSearch = loose.every(f => f.matches('input[type="search"],input[name="q"],input[name="loc"]')) && !btn;
+      const h1 = [...document.querySelectorAll('h1,h2')].find(visible);
+      list.push({form: null, loose, search: isSearch, name: (h1 && textOf(h1)) || headingFor(loose[0]) || 'campos fuera de un formulario', fields: loose.length, submit: btn ? nameOf(btn) : null});
+    }
     return list;
   }
-  const formTitle = c => c.name ? `«${c.name}»` : 'este formulario';
+  const formTitle = c => c.name ? `«${c.name.replace(/\s*\*\s*$/, '')}»` : 'este formulario';
   const describeForm = c => `${c.search ? 'Buscador' : 'Formulario'}${c.name ? ` «${c.name}»` : ''} · ${c.fields} campo(s)${c.submit ? ` · botón «${c.submit}»` : ''}`;
+  function radioKey(el) {
+    if (!el.matches('input[type="radio"]')) return null;
+    if (el.name) return 'name:' + el.name;
+    const box = el.closest('fieldset,[role="radiogroup"]');
+    if (box) return box;
+    // Nameless radio buttons: the nearest ancestor holding more than one of them is their choice group.
+    let n = el.parentElement;
+    while (n && n !== document.body && n.querySelectorAll('input[type="radio"]').length < 2) n = n.parentElement;
+    return n && n !== document.body ? n : el.parentElement;
+  }
+  function requiredMark(el, heading) {
+    if (el.required || el.getAttribute('aria-required') === 'true') return true;
+    const lbl = labelOf(el);
+    return /\*\s*$|\(obligatorio\)/i.test(lbl) || /\*\s*$|\(obligatorio\)/i.test(heading || '');
+  }
   function formSteps(candidate, sensitive) {
     const form = candidate.form;
     const fields = form ? fieldsOf(form) : candidate.loose.filter(visible);
     const seen = new Set();
     const steps = [];
     for (const el of fields) {
+      const rKey = radioKey(el);
       // A group of radio buttons is one decision, represented by its first available option.
-      if (el.matches('input[type="radio"]') && el.name) {
-        if (seen.has(el.name)) continue;
-        if (el.disabled && fields.some(r => r !== el && r.name === el.name && r.matches('input[type="radio"]') && !r.disabled)) continue;
-        seen.add(el.name);
+      if (rKey) {
+        if (seen.has(rKey)) continue;
+        const group = fields.filter(r => radioKey(r) === rKey);
+        if (el.disabled && group.some(r => r !== el && !r.disabled)) continue;
+        seen.add(rKey);
+        const h = clip(el.closest('fieldset')?.querySelector('legend')?.innerText || headingFor(el) || '');
+        const req = group.some(r => r.required || r.getAttribute('aria-required') === 'true') ||
+          el.closest('[role="radiogroup"]')?.getAttribute('aria-required') === 'true' ||
+          /\*\s*$|\(obligatorio\)/i.test(h);
+        steps.push({el, name: h.replace(/\s*\*\s*$/, '') || labelOf(el), kind: kindOf(el), required: req,
+          invalid: group.some(r => r.getAttribute('aria-invalid') === 'true') || (el.willValidate && el.validity && !el.validity.valid && el.matches(':user-invalid')),
+          sensitive: sensitive(el)});
+        continue;
       }
-      steps.push({el, name: el.matches('input[type="radio"]') ? clip(el.closest('fieldset')?.querySelector('legend')?.innerText || labelOf(el)) : labelOf(el),
-        // A radio group is required when any of its radios, or its radiogroup, is.
-        kind: kindOf(el), required: el.matches('input[type="radio"]') && el.name
-          ? fields.some(r => r.name === el.name && r.matches('input[type="radio"]') && (r.required || r.getAttribute('aria-required') === 'true')) || el.closest('[role="radiogroup"]')?.getAttribute('aria-required') === 'true'
-          : el.required || el.getAttribute('aria-required') === 'true',
+      const nearH = !form ? headingFor(el) : '';
+      const rawName = labelOf(el) || nearH;
+      const ownReq = el.required || el.getAttribute('aria-required') === 'true' || /\*\s*$|\(obligatorio\)/i.test(labelOf(el));
+      const req = requiredMark(el, nearH);
+      steps.push({el, name: rawName.replace(/\s*\*\s*$/, ''),
+        // A checkbox under a required section heading is one way to answer that section, not required by itself.
+        section: req && !ownReq && el.matches('input[type="checkbox"]') ? clip(nearH.replace(/\s*\*\s*$/, ''), 60) : '',
+        kind: kindOf(el), required: req,
         invalid: el.getAttribute('aria-invalid') === 'true' || (el.willValidate && el.validity && !el.validity.valid && el.matches(':user-invalid')),
         sensitive: sensitive(el)});
     }
-    return {steps, submit: form ? submitOf(form) : null};
+    return {steps, submit: form ? submitOf(form) : candidate.submit || null};
   }
 
   globalThis.NavegaAssist = {pageMap, search, formCandidates, formSteps, nameOf, HELP_LABELS, INDICATOR_TEXT};
@@ -236,14 +280,47 @@
       paintAdaptations();
       status(value && value !== 1 ? 'Adaptación aplicada en esta página. «Restaurar cambios» la quita.' : 'Adaptación quitada.');
     }
+    function rectOverlaps(a, b) {
+      return a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+    }
+    function clippedByScrollAncestor(el, box) {
+      for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+        const s = getComputedStyle(p);
+        if (/(auto|scroll|overlay)/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 2) {
+          const r = p.getBoundingClientRect();
+          if (box.top < r.top || box.bottom > r.bottom) return true;
+        }
+      }
+      return false;
+    }
+    function scrollIntoClearView(el, quiet) {
+      let box = el.getBoundingClientRect();
+      const clipped = clippedByScrollAncestor(el, box);
+      if (clipped) {
+        el.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'auto'});
+        box = el.getBoundingClientRect();
+      }
+      const panel = host.getBoundingClientRect();
+      const covered = panel.width > 0 && panel.height > 0 && rectOverlaps(panel, box);
+      const edge = box.top < 24 || box.bottom > innerHeight - 24;
+      if (quiet && !clipped && !edge && !covered) return;
+      const behavior = profile.preferences.reduce_motion ? 'auto' : 'smooth';
+      // When the panel is docked at the bottom and leaves a clear vertical band above it, scroll the field there.
+      const freeBottom = panel.height > 0 && panel.top > box.height + 36 ? panel.top - 16 : innerHeight - 24;
+      if (box.height <= freeBottom - 16) {
+        const targetTop = Math.max(16, Math.min(freeBottom - box.height, Math.round((freeBottom - box.height) / 2)));
+        const delta = box.top - targetTop;
+        if (Math.abs(delta) > 8) window.scrollBy({top: delta, behavior});
+        return;
+      }
+      el.scrollIntoView({block: 'start', behavior});
+    }
     function highlight(el, focus, quiet = false) {
       clearHighlight();
       if (!el?.isConnected) { status('Ese elemento ya no está en la página.'); return; }
       observation?.ignoreFor(1500);
       highlighted = el; el.setAttribute(mark, '');
-      // When following the page, scroll only if the element is near an edge, leaving room for the instruction.
-      const box = el.getBoundingClientRect(), edge = box.top < 80 || box.bottom > innerHeight - 140;
-      el.scrollIntoView({block: quiet && !edge ? 'nearest' : 'center', behavior: profile.preferences.reduce_motion ? 'auto' : 'smooth'});
+      scrollIntoClearView(el, quiet);
       // Focus only form fields or controls, never activate them.
       if (focus && el.matches(CONTROL)) el.focus({preventScroll: true});
     }
@@ -289,7 +366,13 @@
       status(results.length ? `${results.length} resultado(s). Elegí uno para resaltarlo.` : 'Sin resultados con ese texto. Probá otra palabra o usá «Qué hay en esta pantalla».');
     }
     // A choice group is highlighted as a whole, so no option looks chosen or recommended.
-    const groupOf = el => el.matches('input[type="radio"]') && el.name ? el.closest('fieldset,[role="radiogroup"]') : null;
+    const groupOf = el => {
+      if (!el.matches('input[type="radio"]')) return null;
+      const box = el.closest('fieldset,[role="radiogroup"]');
+      if (box || el.name) return box;
+      const k = radioKey(el);
+      return typeof k === 'object' ? k : null;
+    };
     function showStep() {
       const step = steps.steps[stepIndex];
       const last = stepIndex === steps.steps.length - 1;
@@ -399,10 +482,24 @@
     }
     function busy() {
       const t = performance.now();
-      if (t - busyCache.t > 1000) busyCache = {t, value: document.readyState === 'loading' || siteState() === 'loading'};
+      if (t - busyCache.t > 1000) {
+        busyCache = {t, value: intent && loginPage() ? 'login' : document.readyState === 'loading' || siteState() === 'loading' ? 'loading' : false};
+      }
       return busyCache.value;
     }
-    function loginPage() { return [...document.querySelectorAll('input[type="password"]')].some(visible); }
+    const LOGIN_HEADING = /(iniciar sesi[oó]n|ingres[aá] con tu|continuar con tu correo|acceso a tu cuenta|identificaci[oó]n de usuario|autenticaci[oó]n)/i;
+    const SSO_CONTROL = /(continuar con (google|apple|facebook)|ingresar con (mi argentina|clave fiscal|afip|cidi|dem))/i;
+    function loginPage() {
+      if ([...document.querySelectorAll('input[type="password"]')].some(visible)) return true;
+      if (Intent.siteRule(location.href)?.login) return true;
+      const headings = [...document.querySelectorAll('h1,h2,[role="heading"]')].filter(visible).map(textOf);
+      if (headings.some(h => LOGIN_HEADING.test(h))) {
+        const hasEmail = [...document.querySelectorAll('input[type="email"]')].some(visible);
+        const hasSso = [...document.querySelectorAll('a[href],button')].some(e => visible(e) && SSO_CONTROL.test(nameOf(e)));
+        if (hasEmail || hasSso) return true;
+      }
+      return false;
+    }
     // Several controls with the same name (one «Sacar turno» per row): the person chooses which one, by the row they belong to.
     const rowOf = el => el.closest('tr,li,article,[role="row"],[role="listitem"]') || el.parentElement;
     const rowText = c => (rowOf(c.el)?.innerText || '').replace(c.name, ' ').replace(/\s+/g, ' ').trim();
@@ -435,16 +532,24 @@
     function relatedForm() {
       const forms = formCandidates().filter(c => !c.search);
       const mentions = c => Intent.score(intent, c.name) > 0 || formSteps(c, sensitive).steps.some(s => Intent.score(intent, s.name) > 0) || (c.submit && Intent.score(intent, c.submit) > 0);
-      return forms.find(c => mentions(c)) || forms.find(inUse) || null;
+      const withSubmit = c => !c.form && !!c.submit && formSteps(c, sensitive).steps.some(s => s.required);
+      return forms.find(c => mentions(c)) || forms.find(inUse) || forms.find(withSubmit) || null;
     }
-    // Whether a required field has an answer, without reading what it holds: the browser's validity flag for native
-    // required fields, the checked state for choices, and for fields marked only with aria-required, whether the
-    // person edited them in this page (the event, not its content).
     const edited = new WeakSet();
-    const radios = (el, form) => (form.form ? fieldsOf(form.form) : form.loose).filter(r => r.matches('input[type="radio"]') && r.name === el.name);
+    // Presence check only on non-sensitive fields (never reads passwords/sensitive fields or stores/sends content).
+    function hasContent(el) {
+      if (sensitive(el)) return false;
+      if (el.matches('select')) return el.value !== '';
+      if (typeof el.value === 'string') return el.value.trim().length > 0;
+      return Boolean(el.textContent && el.textContent.trim().length > 0);
+    }
+    const radios = (el, form) => {
+      const k = radioKey(el);
+      return (form.form ? fieldsOf(form.form) : form.loose).filter(r => radioKey(r) === k);
+    };
     function answered(step, form) {
       const el = step.el;
-      if (el.matches('input[type="radio"]') && el.name) {
+      if (el.matches('input[type="radio"]')) {
         const group = radios(el, form);
         return group.some(r => r.required) ? !el.validity.valueMissing : group.some(r => r.checked);
       }
@@ -452,52 +557,99 @@
       // Text alone is not an answer: the browser's own checks (format, length, pattern) and the site's error mark count too.
       if (el.getAttribute('aria-invalid') === 'true') return false;
       if (el.required) return el.validity.valid;
-      return edited.has(el) && (!el.willValidate || el.validity.valid);
+      if (sensitive(el)) return edited.has(el) && (!el.willValidate || el.validity.valid);
+      return edited.has(el) && hasContent(el) && (!el.willValidate || el.validity.valid);
     }
-    const markEdited = event => { if (event.isTrusted && !event.composedPath().includes(host) && event.target?.matches?.(FIELD)) edited.add(event.target); };
+    const markEdited = event => {
+      if (!event.isTrusted || event.composedPath().includes(host) || !event.target?.matches?.(FIELD)) return;
+      if (sensitive(event.target)) { edited.add(event.target); return; }
+      if (hasContent(event.target)) edited.add(event.target);
+      else edited.delete(event.target);
+    };
     document.addEventListener('input', markEdited, {capture: true, signal});
     document.addEventListener('change', markEdited, {capture: true, signal});
     // --- one step at a time: a short instruction next to the highlighted element, updated from the page's real state ---
     let guiding = false, paused = false, expanded = false, tipText = '', recompute = null, autoMoves = 0;
     const tipHost = document.createElement('div');
     tipHost.setAttribute('data-navega-own', '');
+    tipHost.setAttribute('data-navega-tip', '');
     tipHost.style.cssText = 'all:initial!important;position:fixed!important;left:0!important;top:0!important;z-index:2147483646!important;pointer-events:none!important;';
     const tipRoot = tipHost.attachShadow({mode: 'open'});
     tipRoot.innerHTML = '<style>.tip{position:fixed;max-width:260px;box-sizing:border-box;background:#12574c;color:#fff;font:600 16px/1.35 system-ui;padding:8px 12px;border-radius:10px;box-shadow:0 3px 12px #0004;pointer-events:none}.tip[hidden]{display:none}</style><div class="tip" id="tip" role="status" aria-live="polite" hidden></div>';
     document.body.append(tipHost);
     const tip = tipRoot.getElementById('tip');
-    // The instruction never covers the element, and never takes clicks (pointer-events: none).
+    function errorRectsOf(el) {
+      const ids = [el.getAttribute('aria-errormessage'), el.getAttribute('aria-describedby')].filter(Boolean).join(' ').split(/\s+/);
+      const linked = ids.map(id => id && document.getElementById(id)).filter(e => e && visible(e));
+      const wrap = el.closest?.('fieldset,p,div,section') || el.parentElement;
+      const nearby = wrap && wrap !== document.body
+        ? [...wrap.querySelectorAll('[role="alert"],.error,.invalid-feedback,.field-error,.form-error,[aria-live="assertive"]')].filter(e => visible(e) && !e.contains(el))
+        : [];
+      return [...new Set([...linked, ...nearby])].map(e => e.getBoundingClientRect());
+    }
+    // The instruction never covers the element, its error message, or the panel, and never takes clicks (pointer-events: none).
+    function pageCssZoom() {
+      const z1 = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      const z2 = parseFloat(getComputedStyle(document.body).zoom) || 1;
+      return z1 * z2;
+    }
     function placeTip() {
       const el = highlighted;
       if (!guiding || paused || !el?.isConnected || !tipText || !visible(el)) { tip.hidden = true; return; }
+      const z = pageCssZoom();
+      tipHost.style.setProperty('zoom', z !== 1 ? String(1 / z) : '1', 'important');
+      host.style.setProperty('zoom', z !== 1 ? String(1 / z) : '1', 'important');
       tip.textContent = tipText; tip.hidden = false;
       const r = el.getBoundingClientRect(), gap = 10;
       const panel = host.getBoundingClientRect();
-      // Besides the panel, keep the site's own messages for the element (its error text) uncovered,
-      // and the other fields of the form, so the instruction never covers what the person may use next.
-      const ids = [el.getAttribute('aria-errormessage'), el.getAttribute('aria-describedby')].filter(Boolean).join(' ').split(/\s+/);
+      const activeParts = partsOf(el);
+      const errRects = errorRectsOf(el);
+      // Never cover the panel, the active field/group parts, or its validation/error message.
+      const mustAvoid = [panel, r, ...activeParts, ...errRects];
       const scope = el.closest('form') || document.body;
-      const others = [...scope.querySelectorAll('input:not([type="hidden"]),select,textarea,button,label,legend')].filter(visible).map(textRect);
-      const avoid = [panel, ...ids.map(id => id && document.getElementById(id)).filter(e => e && visible(e)).map(e => e.getBoundingClientRect()), ...others];
-      const inside = Math.max(...partsOf(el).map(p => p.right), r.left);
-      let best = null;
+      const others = [...scope.querySelectorAll('input:not([type="hidden"]),select,textarea,button,label,legend')].filter(e => visible(e) && e !== el && !el.contains(e)).map(textRect);
+      const preferAvoid = [...mustAvoid, ...others];
+      const inside = Math.max(...activeParts.map(p => p.right), r.left);
+      const fits = ([x, y], w, h) => x >= 4 && y >= 4 && x + w <= innerWidth - 4 && y + h <= innerHeight - 4;
+      const clearOf = ([x, y], w, h, list) => list.every(b => x + w <= b.left || x >= b.right || y + h <= b.top || y >= b.bottom);
+      let best = null, fallback = null;
       // Try a wide instruction first, then narrower ones; a wide element (a group) can hold it in its own empty space.
       for (const width of [260, 200, 160]) {
         const w = Math.min(width, innerWidth - 16);
         tip.style.width = w + 'px';
         const h = tip.offsetHeight;
-        const spots = [[r.right + gap, r.top], [r.left - gap - w, r.top], [inside + gap * 2, r.top + gap], [r.left, r.bottom + gap], [r.left, r.top - gap - h]];
-        const fits = ([x, y]) => x >= 4 && y >= 4 && x + w <= innerWidth - 4 && y + h <= innerHeight - 4;
-        const clearOf = ([x, y], list) => list.every(b => x + w <= b.left || x >= b.right || y + h <= b.top || y >= b.bottom);
-        const spot = spots.find(s => fits(s) && clearOf(s, avoid));
-        if (spot) { best = {spot, w}; break; }
-        if (!best && width === 160) best = {spot: spots.find(s => fits(s) && clearOf(s, [panel])) || spots.find(fits) || [4, Math.min(innerHeight - h - 4, r.bottom + gap)], w};
+        const nearSpots = [
+          [r.right + gap, r.top],
+          [r.left - gap - w, r.top],
+          [inside + gap * 2, r.top + gap],
+          [r.left, r.bottom + gap],
+          [r.left, r.top - gap - h]
+        ];
+        const altSpots = [
+          [Math.max(4, Math.min(innerWidth - w - 4, r.left)), 8],
+          [8, 8],
+          [innerWidth - w - 8, 8],
+          [8, innerHeight - h - 8],
+          [innerWidth - w - 8, innerHeight - h - 8]
+        ];
+        const s1 = nearSpots.find(s => fits(s, w, h) && clearOf(s, w, h, preferAvoid));
+        if (s1) { best = {spot: s1, w}; break; }
+        if (!fallback) {
+          const s2 = [...nearSpots, ...altSpots].find(s => fits(s, w, h) && clearOf(s, w, h, mustAvoid));
+          if (s2) fallback = {spot: s2, w};
+        }
       }
-      const [x, y] = best.spot, w = best.w;
+      const chosen = best || fallback;
+      if (!chosen) {
+        // No location fits without covering the panel, the active field, or its error message: keep the instruction in the panel only.
+        tip.hidden = true;
+        return;
+      }
+      const [x, y] = chosen.spot, w = chosen.w;
       tip.style.width = w + 'px'; tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(y) + 'px';
     }
-    // If the docked panel covers a control of the highlighted element, move the panel to the other side (once per element).
-    let movedFor = null;
+    // If the docked panel covers a control of the highlighted element, move it, scroll the element clear, or fold the panel.
+    let movedFor = null, clearedFor = null;
     // What the person uses in the element: its controls, and the text of its labels (not their empty width).
     function textRect(p) {
       if (!p.matches('label,legend')) return p.getBoundingClientRect();
@@ -509,13 +661,34 @@
     }
     function keepClear() {
       const el = highlighted;
-      if (!guiding || !el?.isConnected || movedFor === el) return;
+      if (!guiding || !el?.isConnected) return;
       const panel = host.getBoundingClientRect(), width = panel.width;
       const mirror = panel.left > innerWidth / 2 ? {left: 12, right: 12 + width} : {left: innerWidth - 12 - width, right: innerWidth - 12};
       const covers = (p, r) => r.right > p.left && r.left < p.right && r.bottom > panel.top && r.top < panel.bottom;
       const rects = partsOf(el);
-      // Move only when the other side leaves every part of the element free.
-      if (rects.some(r => covers(panel, r)) && !rects.some(r => covers(mirror, r))) { movedFor = el; root.getElementById('move')?.click(); }
+      if (!rects.some(r => covers(panel, r))) return;
+      // 1) Move horizontally if the opposite side leaves every part of the element free.
+      if (movedFor !== el && !rects.some(r => covers(mirror, r))) {
+        movedFor = el; root.getElementById('move')?.click();
+        return;
+      }
+      // 2) In narrow or zoomed windows where both sides overlap, try scrolling the element into the band above the panel.
+      if (clearedFor !== el) {
+        clearedFor = el;
+        const box = el.getBoundingClientRect();
+        if (panel.top > box.height + 36) {
+          const targetTop = Math.max(16, Math.round((panel.top - 16 - box.height) / 2));
+          window.scrollBy({top: box.top - targetTop, behavior: 'auto'});
+          const after = partsOf(el);
+          if (!after.some(r => covers(host.getBoundingClientRect(), r))) return;
+        }
+        // 3) Still covered after scrolling: auto-minimize the panel so the field stays usable.
+        const fold = root.getElementById('fold');
+        if (fold?.getAttribute('aria-expanded') === 'true') {
+          fold.click();
+          fold.textContent = 'Mostrar guía';
+        }
+      }
     }
     const tipTimer = setInterval(() => { keepClear(); placeTip(); }, 300);
     window.addEventListener('scroll', placeTip, {capture: true, passive: true, signal});
@@ -524,7 +697,9 @@
       guiding = on;
       if (!on) { paused = false; tipText = ''; }
       if (!on) expanded = false;
-      root.getElementById('body')?.toggleAttribute('data-guiding', on && !expanded);
+      const b = root.getElementById('body');
+      b?.toggleAttribute('data-guiding', on && !expanded);
+      b?.toggleAttribute('data-paused', paused);
       get('guide-more').textContent = expanded ? 'Menos ayudas' : 'Más ayudas';
       get('guide-bar').hidden = !on;
       get('guide-pause').textContent = paused ? 'Reanudar guía' : 'Pausar guía';
@@ -541,15 +716,29 @@
     const pageChange = event => { if (!event.composedPath().includes(host) && !event.composedPath().includes(tipHost)) schedule(); };
     document.addEventListener('change', pageChange, {capture: true, signal});
     document.addEventListener('focusout', pageChange, {capture: true, signal});
+    document.addEventListener('input', event => {
+      if (event.composedPath().includes(host) || event.composedPath().includes(tipHost)) return;
+      const t = event.target;
+      if (!t) return;
+      if ((t === highlighted || highlighted?.contains?.(t)) && (t.getAttribute?.('aria-invalid') === 'true' || (t.willValidate && !t.validity?.valid))) schedule();
+      else if (t.matches?.(FIELD) && !sensitive(t) && !hasContent(t)) schedule();
+    }, {capture: true, signal});
     window.addEventListener('popstate', schedule, {signal});
+    window.addEventListener('pageshow', schedule, {signal});
     document.addEventListener('invalid', pageChange, {capture: true, signal});
     window.addEventListener('hashchange', schedule, {signal});
-    let invalidCount = 0, disabledCount = 0;
+    let invalidCount = 0, disabledCount = 0, fieldCount = 0, alertCount = 0, lastHref = location.href;
     const DISABLED = 'button:disabled,input[type="submit"]:disabled,[aria-disabled="true"]';
     const watch = new MutationObserver(() => {
-      const now = document.querySelectorAll('[aria-invalid="true"]').length, off = document.querySelectorAll(DISABLED).length;
-      // The highlighted element disappeared, the site marked or cleared an error, or enabled or disabled a control.
-      if ((highlighted && (!highlighted.isConnected || !visible(highlighted))) || now !== invalidCount || off !== disabledCount) { invalidCount = now; disabledCount = off; schedule(); }
+      const now = document.querySelectorAll('[aria-invalid="true"]').length;
+      const off = document.querySelectorAll(DISABLED).length;
+      const fCount = [...document.querySelectorAll(FIELD)].filter(visible).length;
+      const aCount = [...document.querySelectorAll('[role="alert"],.error,.invalid-feedback')].filter(visible).length;
+      // The highlighted element disappeared, the URL changed, or fields/errors/disabled states changed.
+      if ((highlighted && (!highlighted.isConnected || !visible(highlighted))) || now !== invalidCount || off !== disabledCount || fCount !== fieldCount || aCount !== alertCount || location.href !== lastHref) {
+        invalidCount = now; disabledCount = off; fieldCount = fCount; alertCount = aCount; lastHref = location.href;
+        schedule();
+      }
     });
     watch.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['aria-invalid', 'aria-disabled', 'hidden', 'style', 'class', 'disabled']});
     signal.addEventListener('abort', () => { watch.disconnect(); clearInterval(tipTimer); clearTimeout(recompute); tipHost.remove(); }, {once: true});
@@ -559,6 +748,32 @@
       const own = ids.map(id => id && document.getElementById(id)).filter(e => e && visible(e)).map(textOf).join(' ');
       return clip(own || el.validationMessage || '', 140);
     }
+    const TIME_TEXT = /^\d{1,2}:\d{2}$/;
+    const BOOKED_CLS = /(booked|occupied|unavailable|disabled|ocupado|no-disponible)/i;
+    function timeSlots() {
+      const all = [...document.querySelectorAll('button,a[href]')].filter(el => {
+        if (own(el) || !visible(el)) return false;
+        const t = textOf(el);
+        return TIME_TEXT.test(t) || /^\d{1,2}:\d{2}\b/.test(el.getAttribute('aria-label') || '');
+      });
+      const available = all.filter(el => {
+        if (el.matches(':disabled,[aria-disabled="true"]')) return false;
+        if (typeof el.className === 'string' && BOOKED_CLS.test(el.className)) return false;
+        const st = getComputedStyle(el);
+        if (/line-through/.test(st.textDecorationLine || st.textDecoration || '')) return false;
+        return true;
+      });
+      return {all, available};
+    }
+    const SPECIALTY_FIELD = /(especialidad|profesional|m[eé]dico|prestaci[oó]n)/i;
+    function specialtySearch() {
+      return [...document.querySelectorAll('input[type="search"],input[type="text"],input:not([type])')].find(el => {
+        if (own(el) || !visible(el) || el.matches(':disabled,[readonly]')) return false;
+        const cue = [el.getAttribute('placeholder'), el.getAttribute('aria-label'), labelOf(el)].filter(Boolean).join(' ');
+        return SPECIALTY_FIELD.test(cue);
+      }) || null;
+    }
+    let lastStepSig = '';
     function intentStep({focus = true, waited = 0, auto = false} = {}) {
       clearTimeout(waitTimer);
       if (!intent) { askIntent(); return; }
@@ -568,8 +783,11 @@
       if (loginPage()) {
         clearHighlight();
         const service = Intent.siteRule(location.href)?.login;
-        showIntentStep(`Llegaste a una pantalla de inicio de sesión${service ? ` de ${service}` : ''}. Hasta acá acompaña este tramo: iniciar sesión lo hacés vos.`,
-          'NAVEGA-IA no escribe tu usuario, CUIL ni contraseña, y la medición se pausa sola en la contraseña. Llegar acá no es tener el turno: después de ingresar, el sitio sigue con sus propios pasos.', [], true);
+        const msg = `Llegaste a una pantalla de inicio de sesión${service ? ` de ${service}` : ''}. Hasta acá acompaña este tramo: iniciar sesión lo hacés vos.`;
+        if (auto && lastStepSig === 'login|' + location.href) return;
+        lastStepSig = 'login|' + location.href;
+        showIntentStep(msg,
+          'Observación pausada en esta pantalla: NAVEGA-IA no lee ni guarda tus credenciales. Llegar acá no es tener el turno: cuando ingreses, la guía retoma tu objetivo sin empezar de cero.', [], true);
         used('intent');
         return;
       }
@@ -578,29 +796,42 @@
         const {steps: fields, submit} = formSteps(form, sensitive);
         // Read-only or disabled fields are the site's to fill: the person cannot answer them, so they are never the next step.
         // A choice group is unavailable only when all its options are.
-        const unavailable = s => s.el.matches('input[type="radio"]') && s.el.name ? radios(s.el, form).every(r => r.matches(':disabled')) : s.el.matches(':disabled,[readonly]');
+        const unavailable = s => s.el.matches('input[type="radio"]') ? radios(s.el, form).every(r => r.matches(':disabled')) : s.el.matches(':disabled,[readonly]');
         const pending = fields.find(s => s.invalid) || fields.find(s => s.required && !unavailable(s) && !answered(s, form));
         const guide = {label: 'Ver todos los campos, uno por uno', go: () => { expanded = true; setGuiding(true); get('tools').open = true; guideForm(form, false); }};
         if (pending) {
           const group = groupOf(pending.el);
-          highlight(group || pending.el, focus && !group, auto);
+          const target = group || pending.el;
           const name = pending.name || 'sin etiqueta';
           const formatError = !pending.invalid && pending.el.willValidate && !pending.el.validity.valid && !pending.el.validity.valueMissing;
-          nextTip = pending.invalid || formatError ? `Revisá «${clip(name, 50)}»: el sitio marca un error` : group ? `Elegí una opción de «${clip(name, 50)}»` : `Completá «${clip(name, 50)}»`;
+          const errMsg = errorText(pending.el);
+          const sig = `field|${name}|${pending.invalid ? 1 : 0}|${formatError ? 1 : 0}|${errMsg}`;
+          if (auto && highlighted === target && lastStepSig === sig) { placeTip(); return; }
+          lastStepSig = sig;
+          highlight(target, focus && !group, auto);
+          nextTip = pending.invalid || formatError ? `Revisá «${clip(name, 50)}»: el sitio marca un error` : group ? `Elegí una opción de «${clip(name, 50)}»` : pending.section ? `Completá «${pending.section}» o marcá esta opción` : `Completá «${clip(name, 50)}»`;
           let text = pending.invalid || formatError
-            ? `En ${formTitle(form)}: Primero corregí «${name}»: ${pending.invalid ? 'el sitio lo marca con un error' : 'el dato no tiene el formato que pide el sitio'}${errorText(pending.el) ? ` («${errorText(pending.el)}»)` : ''}. El campo está resaltado.`
+            ? `En ${formTitle(form)}: Primero corregí «${name}»: ${pending.invalid ? 'el sitio lo marca con un error' : 'el dato no tiene el formato que pide el sitio'}${errMsg ? ` («${errMsg}»)` : ''}.`
             : group
-            ? `En ${formTitle(form)}: Siguiente paso: elegí una opción de «${pending.name || 'sin etiqueta'}»${pending.required ? ' (obligatorio)' : ''}; el grupo está resaltado. Podés elegir cualquiera de las opciones disponibles: NAVEGA-IA no elige ni recomienda una.`
-            : `En ${formTitle(form)}: Siguiente paso: ${pending.kind} «${pending.name || 'sin etiqueta'}»${pending.required ? ' (obligatorio)' : ''}, resaltado.`;
-          text += pending.sensitive ? ' Es un dato sensible: completalo vos.' : group ? '' : ' Completalo vos; NAVEGA-IA no escribe por vos.';
-          showIntentStep(text, group ? 'La guía sigue cuando elegís una opción.' : 'La guía sigue sola cuando terminás este campo y pasás al siguiente.', [guide], false);
+            ? `En ${formTitle(form)}: Siguiente paso: elegí una opción de «${name}»${pending.required ? ' (obligatorio)' : ''}. Podés elegir cualquiera de las opciones disponibles: NAVEGA-IA no elige por vos.`
+            : pending.section
+            ? `En ${formTitle(form)}: Siguiente paso: completá «${pending.section}» (obligatorio) o, si corresponde, marcá «${name}». Vos elegís.`
+            : `En ${formTitle(form)}: Siguiente paso: ${pending.kind} «${name}»${pending.required ? ' (obligatorio)' : ''}.`;
+          if (pending.sensitive) text += ' Es un dato sensible: completalo vos.';
+          showIntentStep(text, group ? 'La guía sigue sola cuando elegís una opción.' : 'La guía sigue sola cuando pasás al siguiente campo.', [guide], false);
         } else {
-          const button = [...(form.form?.querySelectorAll('button:not([type="button"]):not([type="reset"]),input[type="submit"]') || [])].find(visible);
+          const button = form.form ? submitButtonOf(form.form) : looseSubmit(form.loose);
           if (button?.matches(':disabled,[aria-disabled="true"]')) {
+            const sig = `disabled|${submit || ''}`;
+            if (auto && lastStepSig === sig) return;
+            lastStepSig = sig;
             clearHighlight();
-            showIntentStep(`Los campos obligatorios de ${formTitle(form)} ya tienen respuesta, pero el botón «${submit}» todavía no está disponible: el sitio lo tiene desactivado. Revisá si falta algún dato o si hay un aviso del sitio.`,
+            showIntentStep(`Los campos obligatorios de ${formTitle(form)} ya tienen respuesta, pero el botón «${submit}» todavía no está disponible: el sitio lo tiene desactivado. Revisá si falta algún dato o aviso.`,
               'NAVEGA-IA no puede activarlo ni sabe cuándo el sitio lo habilitará.', [guide], false);
           } else {
+            const sig = `ready|${submit || ''}`;
+            if (auto && highlighted === (button || null) && lastStepSig === sig) { placeTip(); return; }
+            lastStepSig = sig;
             if (button) { highlight(button, false, auto); nextTip = `Revisá tus datos. «${clip(submit, 40)}» lo decidís vos`; }
             showIntentStep(`Los campos obligatorios de ${formTitle(form)} ya tienen respuesta. Revisá tus datos${submit ? ` y, cuando estés de acuerdo, vos decidís si usar «${submit}»` : ''}.`,
               Intent.explain({kind: 'submit'}), [guide], false);
@@ -608,6 +839,41 @@
         }
         used('intent');
         return;
+      }
+      if (intent === 'turno') {
+        const {all: allSlots, available: openSlots} = timeSlots();
+        if (openSlots.length) {
+          const first = openSlots[0];
+          const sig = `slots|${openSlots.length}|${textOf(first)}`;
+          if (auto && highlighted === first && lastStepSig === sig) { placeTip(); return; }
+          lastStepSig = sig;
+          highlight(first, false, auto);
+          nextTip = 'Elegí fecha y horario disponibles (NAVEGA-IA no elige por vos)';
+          showIntentStep('Elegí el profesional, la fecha y el horario que prefieras entre los disponibles.',
+            'NAVEGA-IA no elige ni reserva por vos: la guía sigue cuando seleccionás un horario.', [], false);
+          used('intent');
+          return;
+        }
+        if (allSlots.length) {
+          clearHighlight();
+          lastStepSig = 'slots-empty';
+          showIntentStep('El sitio no muestra horarios disponibles en esta vista (los que figuran están ocupados). No es un error tuyo: probá otro día u otro profesional.',
+            'NAVEGA-IA no inventa disponibilidad.', [{label: 'Volver a buscar el paso', go: () => intentStep()}], true);
+          used('intent');
+          return;
+        }
+        const spec = specialtySearch();
+        if (spec) {
+          const sig = `spec|${spec.getAttribute('placeholder') || ''}`;
+          if (auto && highlighted === spec && lastStepSig === sig) { placeTip(); return; }
+          lastStepSig = sig;
+          highlight(spec, focus, auto);
+          nextTip = 'Escribí la especialidad que necesitás';
+          showIntentStep('Escribí la especialidad o profesional que buscás y elegí una opción de la lista.',
+            'Vos elegís la especialidad: la guía sigue cuando avanzás al listado.', [], false);
+          used('intent');
+          return;
+        }
       }
       const here = location.href, seen = new Set();
       const ranked = pageMap().controls.filter(el => !el.matches(FIELD) && !el.closest('[role="search"]'))
@@ -646,7 +912,9 @@
         return;
       }
       if (state === 'empty') {
-        showIntentStep(`La lista de esta página está vacía: el sitio no muestra opciones ahora. Revisá si hay un filtro aplicado o intentá más tarde.`, '', [retry, {label: HELP_LABELS.summary, go: showSummary}], true);
+        lastStepSig = 'empty';
+        showIntentStep('Esta lista está vacía: el sitio informa que no hay turnos ni opciones disponibles ahora. No es un error tuyo: probá con otro filtro, fecha o intentá más tarde.',
+          'NAVEGA-IA no inventa disponibilidad.', [retry, {label: HELP_LABELS.summary, go: showSummary}], true);
         return;
       }
       const options = [{label: HELP_LABELS.summary, go: showSummary}, {label: 'Buscar con otra palabra', go: ACTIONS.search}];
@@ -774,18 +1042,20 @@
         if (applied) status('Se aplicaron tus adaptaciones guardadas. «Restaurar cambios» las quita en esta página.');
       }, () => {});
     }
-    if (connected) {
+    function syncIntent() {
+      if (!connected) return;
       assistRequest('load').then(r => {
-        if (signal.aborted || !r?.ok || !r.intent || !Intent.INTENTS[r.intent]) return;
+        if (signal.aborted || !r?.ok || !r.intent || !Intent.INTENTS[r.intent] || intent === r.intent) return;
         intent = r.intent;
         intentStep({focus: false});
         status(`Seguís con tu objetivo: ${Intent.INTENTS[intent].label}. ${get('intent-step').textContent}`);
       });
     }
+    syncIntent();
     signal.addEventListener('abort', () => { clearHighlight(); style.remove(); if (speaking) speechSynthesis.cancel(); if (connected) assistRequest('erase'); }, {once: true});
     paintAdaptations(); renderProfile();
     return {
-      consider, busy,
+      consider, busy, syncIntent,
       offerVisible: () => offerVisible,
       // Restore page appearance in this page without deleting the saved profile.
       restore() {
