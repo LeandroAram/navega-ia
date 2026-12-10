@@ -782,11 +782,201 @@ def real_turnos_flow(ctx, worker, r):
     page.close()
 
 
+def narrow_zoom_and_errors_flow(ctx, worker, url, r):
+    """Simulación: ventana angosta (420x640) y zoom aumentado (140%), verificando scroll y tooltip sobre errores."""
+    page = ctx.new_page()
+    page.set_viewport_size({'width': 420, 'height': 640})
+    page.goto(url + 'tests/e2e/turnos/solicitar.html')
+    page.evaluate("document.documentElement.style.zoom = '1.4'")
+    activate(worker, page)
+    p = panel(page)
+    p.locator('#intent-turno').click()
+    time.sleep(0.8)
+
+    def layout_ok():
+        return page.evaluate("""() => {
+          const el = document.querySelector('[data-navega-focus]');
+          const panel = document.querySelector('body > div[data-navega-own]')?.getBoundingClientRect();
+          const tip = document.querySelector('body > div[data-navega-tip]')?.shadowRoot?.querySelector('.tip');
+          const er = el?.getBoundingClientRect();
+          const ov = (a, b) => a && b && a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 &&
+            a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+          const errId = el?.getAttribute('aria-errormessage') || el?.getAttribute('aria-describedby') || '';
+          const errEl = errId.split(/\\s+/).map(id => id && document.getElementById(id)).find(e => e && e.getBoundingClientRect().height > 0);
+          const tipRect = tip && !tip.hidden ? tip.getBoundingClientRect() : null;
+          return {
+            hasEl: !!el,
+            elCoveredByPanel: ov(er, panel),
+            tipShown: !!tipRect,
+            tipCoversEl: ov(tipRect, er),
+            tipCoversErr: ov(tipRect, errEl?.getBoundingClientRect()),
+            tipCoversPanel: ov(tipRect, panel),
+            elInView: !!er && er.top >= 0 && er.bottom <= innerHeight,
+          };
+        }""")
+
+    # Advance through Specialty -> Dia -> Modalidad -> Nombre -> DNI (triggering validation error)
+    page.locator('#especialidad').select_option(index=1)
+    time.sleep(0.7)
+    page.locator('input[name="dia"]:not(:disabled)').first.check()
+    time.sleep(0.7)
+    page.locator('input[name="modalidad"]:not(:disabled)').first.check()
+    time.sleep(0.7)
+    page.locator('#nombre').fill('Ana Prueba')
+    page.locator('#nombre').blur()
+    time.sleep(0.8)
+    s_narrow = layout_ok()
+    r.check('ventana angosta + zoom 140%: el campo siguiente (#dni) no queda tapado por el panel tras auto-scroll',
+            s_narrow['hasEl'] and not s_narrow['elCoveredByPanel'], s_narrow)
+
+    # Trigger DNI validation error in narrow + zoomed viewport
+    page.locator('#dni').fill('123')
+    page.locator('#dni').blur()
+    time.sleep(0.9)
+    s_err = layout_ok()
+    r.check('ventana angosta + zoom 140%: la ayuda nunca tapa el campo activo ni su mensaje de error',
+            s_err['hasEl'] and not s_err['tipCoversEl'] and not s_err['tipCoversErr'] and not s_err['tipCoversPanel'], s_err)
+    r.shot(page, 'narrow-zoom-dni-error')
+
+    # Fix DNI and verify changing an earlier choice (#especialidad -> empty) updates the guide automatically
+    page.locator('#dni').fill('30123456')
+    page.locator('#dni').blur()
+    time.sleep(0.8)
+    page.locator('#especialidad').select_option('')
+    time.sleep(0.8)
+    step = p.locator('#intent-step').inner_text()
+    r.check('cambio de elección previa: vaciar Especialidad hace que la guía vuelva automáticamente a Especialidad',
+            'Especialidad' in step, step)
+    if p.locator('#fold').get_attribute('aria-expanded') == 'false':
+        p.locator('#fold').click()
+    p.locator('#close').click()
+    page.close()
+
+
+def real_doctoralia_flow(ctx, worker, r):
+    """Sitio real: Doctoralia Argentina (www.doctoraliar.com). No inventa datos personales ni genera reservas."""
+    page = ctx.new_page()
+    panel_clicks = 0
+    page.goto('https://www.doctoraliar.com/', wait_until='domcontentloaded', timeout=45000)
+    time.sleep(1.5)
+    # Accept cookies banner if shown so the page is unobstructed
+    for sel in ('#onetrust-accept-btn-handler', 'button:has-text("Aceptar")'):
+        try:
+            btn = page.locator(sel).first
+            if btn.is_visible(timeout=1500):
+                btn.click()
+                time.sleep(0.5)
+                break
+        except Exception:
+            pass
+
+    activate(worker, page)
+    p = panel(page)
+    p.locator('#intent-turno').click()
+    panel_clicks += 1
+    time.sleep(1.0)
+    step1 = p.locator('#intent-step').inner_text()
+    hi1 = page.evaluate("document.querySelector('[data-navega-focus]')?.getAttribute('placeholder') || document.querySelector('[data-navega-focus]')?.tagName || ''")
+    r.check('doctoralia (1/4 inicio): resalta el campo de especialidad para que la persona elija',
+            bool(hi1) and ('especialidad' in step1.lower() or 'especialidad' in hi1.lower()), f'{step1} | {hi1}')
+    r.shot(page, 'doctoralia-1-inicio')
+    # Optional numeric measurement (local only) so the login pause can be verified; it is consent, not guidance.
+    start_measuring(p, page)
+
+    # Step 2: the person picks a specialty with the site's own link (same origin -> objective continues, 0 panel clicks)
+    try:
+        page.locator('a:has-text("Médico clínico")').first.click(timeout=8000)
+        page.wait_for_url('**/medico-clinico**', timeout=30000)
+    except Exception:
+        page.goto('https://www.doctoraliar.com/medico-clinico', wait_until='domcontentloaded', timeout=45000)
+    time.sleep(2.5)
+    p = panel(page)
+    ok_persist, step2 = wait_text(p.locator('#intent-step'), 'horario', timeout=15)
+    hi2 = page.evaluate("""() => {
+      const el = document.querySelector('[data-navega-focus]');
+      if (!el) return null;
+      const st = getComputedStyle(el);
+      return {text: (el.innerText || '').trim(), cls: el.className || '', deco: st.textDecorationLine || ''};
+    }""")
+    r.check('doctoralia (2/4 listado): mantiene objetivo sola (0 clics en panel) y resalta horario disponible, no tachado',
+            ok_persist and hi2 is not None and 'line-through' not in hi2['deco'] and 'booked' not in hi2['cls'],
+            f'{step2} | {hi2}')
+    r.shot(page, 'doctoralia-2-listado')
+
+    # Step 3: Click a real available slot to reach «Datos relativos a la cita» (no personal data typed)
+    page.locator('[data-navega-focus]').first.click()
+    page.wait_for_url('**/booking/**', timeout=30000)
+    time.sleep(2.5)
+    p = panel(page)
+    # Wait for the guide to appear automatically on the appointment details screen
+    ok_book, step3 = wait_text(p.locator('#intent-now'), 'sacar un turno', timeout=15)
+    step3_text = p.locator('#intent-step').inner_text()
+    r.check('doctoralia (3/4 datos de cita): mantiene objetivo sola tras elegir horario y acompaña la pantalla de cita',
+            ok_book and ('booking' in page.url), f'{page.url} | {step3_text}')
+    r.shot(page, 'doctoralia-3-datos-cita')
+
+    # Verify Back navigation updates the guide to the listing page automatically
+    page.go_back(wait_until='domcontentloaded', timeout=30000)
+    time.sleep(2.0)
+    p = panel(page)
+    ok_back, step_back = wait_text(p.locator('#intent-step'), 'horario', timeout=15)
+    r.check('doctoralia (volver atrás): al volver al listado, la guía actualiza sola al estado actual',
+            ok_back, step_back)
+
+    # Go forward again to booking screen and advance only using non-personal options («Pido turno sin obra social» + «Sí/No» + «Continuar») to reach auth screen
+    page.go_forward(wait_until='domcontentloaded', timeout=30000)
+    time.sleep(2.0)
+    try:
+        sin_os = page.locator('text=Pido turno sin obra social').first
+        if sin_os.is_visible(timeout=3000):
+            sin_os.click()
+            time.sleep(1.2)
+    except Exception:
+        pass
+    p = panel(page)
+    ok_review, step_review = wait_text(p.locator('#intent-step'), 'Continuar', timeout=8)
+    r.check('doctoralia (revisión previa): con los datos de cita respondidos, la guía pasa sola a «Continuar» y deja la decisión a la persona',
+            ok_review and 'vos decidís' in step_review, step_review)
+    r.shot(page, 'doctoralia-3b-revision')
+    try:
+        primera = page.locator('input[type="radio"]:checked')
+        if primera.count() == 0:
+            page.locator('input[type="radio"]').first.click(force=True)
+            time.sleep(0.5)
+    except Exception:
+        pass
+    try:
+        cont = page.locator('button:has-text("Continuar")').first
+        if cont.is_visible(timeout=3000) and not cont.is_disabled():
+            cont.click()
+            page.wait_for_url('**/authentication/**', timeout=15000)
+            time.sleep(2.0)
+    except Exception:
+        pass
+
+    # Step 4: On authentication screen (email/SSO, no password field), verify login detection & observation pause
+    p = panel(page)
+    ok_auth, step4 = wait_text(p.locator('#intent-step'), 'inicio de sesión', timeout=12)
+    limit4 = p.locator('#intent-limit').inner_text()
+    page.mouse.click(5, 300)
+    ok_pause, obs4 = wait_text(p.locator('#obs-status'), 'inicio de sesión', timeout=8)
+    r.check('doctoralia (autenticación): la medición se pausa sola mientras la persona inicia sesión',
+            ok_pause, obs4)
+    no_inputs_filled = page.evaluate("[...document.querySelectorAll('input[type=\"email\"],input[type=\"password\"],input[type=\"text\"]')].every(i => !i.value)")
+    r.check('doctoralia (4/4 autenticación): detecta login por correo/SSO, pausa observación y aclara que no es tener el turno',
+            ok_auth and 'no es tener el turno' in limit4 and 'pausada' in limit4.lower() and no_inputs_filled,
+            f'{page.url} | {step4} | {limit4} | panel_clicks={panel_clicks}')
+    r.shot(page, 'doctoralia-4-autenticacion')
+    page.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--chrome', default=os.environ.get('CHROME_PATH'))
     parser.add_argument('--out', default=str(ROOT / 'tests' / 'e2e' / 'out'))
     parser.add_argument('--external', action='store_true')
+    parser.add_argument('--doctoralia', action='store_true')
+    parser.add_argument('--record-video', action='store_true')
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--only-turnos', action='store_true')
     args = parser.parse_args()
@@ -799,16 +989,23 @@ def main():
         flags = [f'--disable-extensions-except={ext}', f'--load-extension={ext}']
         if args.headless:
             flags.append('--headless=new')
-        ctx = pw.chromium.launch_persistent_context(tempfile.mkdtemp(prefix='navega-profile-'), headless=False,
-                                                    executable_path=args.chrome, args=flags, accept_downloads=True,
-                                                    viewport={'width': 1280, 'height': 900})
+        ctx_kwargs = dict(headless=False, executable_path=args.chrome, args=flags, accept_downloads=True,
+                          viewport={'width': 1280, 'height': 900})
+        if args.record_video:
+            ctx_kwargs['record_video_dir'] = str(out / 'videos')
+            ctx_kwargs['record_video_size'] = {'width': 1280, 'height': 900}
+        ctx = pw.chromium.launch_persistent_context(tempfile.mkdtemp(prefix='navega-profile-'), **ctx_kwargs)
         worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
-        if not args.only_turnos:
-            fixture_flow(ctx, worker, url, r)
-            form_choice_flow(ctx, worker, url, r)
-            lab_flow(ctx, url, r)
-        turnos_flow(ctx, worker, url, r)
-        list_states_flow(ctx, worker, url, r)
+        if not args.doctoralia:
+            if not args.only_turnos:
+                fixture_flow(ctx, worker, url, r)
+                form_choice_flow(ctx, worker, url, r)
+                lab_flow(ctx, url, r)
+            turnos_flow(ctx, worker, url, r)
+            narrow_zoom_and_errors_flow(ctx, worker, url, r)
+            list_states_flow(ctx, worker, url, r)
+        if args.doctoralia:
+            real_doctoralia_flow(ctx, worker, r)
         if args.external:
             real_turnos_flow(ctx, worker, r)
             if not args.only_turnos:

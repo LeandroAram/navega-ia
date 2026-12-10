@@ -91,11 +91,12 @@
       get('obs-consent').disabled = !!data;
       get('obs-start').hidden = !!data;
       get('obs-start').disabled = !ready || !get('obs-consent').checked;
-      const label = state === 'background' && sensitiveFocus ? 'sensitive' : state === 'background' && siteBusy ? 'busy' : state;
+      const label = state === 'background' && sensitiveFocus ? 'sensitive' : state === 'background' && siteBusy ? (siteBusy === 'login' ? 'login' : 'busy') : state;
       if (label !== lastState) {
         get('obs-status').textContent = {idle: 'Medición desactivada.', running: 'Midiendo esta página.', paused: 'Medición pausada por vos.',
           background: 'Medición suspendida: pestaña sin foco o uso del panel.',
           busy: 'Medición suspendida: el sitio está cargando. Esa espera no cuenta como dificultad.',
+          login: 'Pausa automática: inicio de sesión. No medimos ni leemos lo que escribís acá.',
           sensitive: 'Pausa automática: campo sensible (contraseña, código o pago). No medimos mientras lo usás.'}[label];
         lastState = label;
       }

@@ -28,11 +28,12 @@ assert.equal(I.destination(link('/turnos.pdf', {download: ''}), here).kind, 'dow
 const submit = {closest: s => s === 'form' ? {} : null, matches: s => s.startsWith('button')};
 assert.equal(I.destination(submit, here).kind, 'submit');
 assert.match(I.explain({kind: 'whatsapp'}), /no puede acompañarte dentro de WhatsApp/);
-assert.match(I.explain({kind: 'external', host: 'turnos.example.net', blank: true}), /otro sitio \(turnos\.example\.net\) y se abre en una pestaña nueva\. Esta pestaña conserva la asistencia; en la nueva NAVEGA-IA no está activa.*Activar en esta página/);
-assert.match(I.explain({kind: 'external', host: 'turnos.example.net', blank: false}), /la asistencia se interrumpe/);
+assert.match(I.explain({kind: 'external', host: 'turnos.example.net', blank: true}), /otro sitio \(turnos\.example\.net\) y se abre en una pestaña nueva.*retomar tu objetivo/);
+assert.match(I.explain({kind: 'external', host: 'turnos.example.net', blank: false}), /otro sitio \(turnos\.example\.net\).*retomar/);
 assert.equal(I.siteRule('https://www.argentina.gob.ar/turnos').observed, '2026-11-18');
 assert.equal(I.siteRule('https://id.argentina.gob.ar/ingresar/?next=x').login, 'Mi Argentina');
+assert.equal(I.siteRule('https://www.doctoraliar.com/booking/authentication/123').login, 'Doctoralia');
 assert.equal(I.siteRule('https://www.argentina.gob.ar/salud'), null);
-assert(I.LOADING.test('Cargando información ...') && I.ERROR.test('No se pudo cargar la lista') && I.EMPTY.test('No se encontraron resultados'));
+assert(I.LOADING.test('Cargando información ...') && I.ERROR.test('No se pudo cargar la lista') && I.EMPTY.test('No se encontraron resultados') && I.EMPTY.test('Sin turnos disponibles'));
 assert.match(I.explain({kind: 'submit'}), /no lo pulsa/);
 console.log('PASS: objective recognition, pertinent-control ranking, link destinations (same site, other site, WhatsApp, phone, download, submit) and their limits.');
