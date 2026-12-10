@@ -945,6 +945,42 @@ def real_doctoralia_after_listing(page, r, panel_clicks, prefix='doctoralia'):
     r.shot(page, 'doctoralia-4-autenticacion')
 
 
+def click_doctoralia_specialty(page, r, shot_name='doctoralia-specialty-fail'):
+    """Click the real visible «Médico clínico» specialty link on Doctoralia. Never falls back to page.goto."""
+    for sel in ('#onetrust-accept-btn-handler', 'button:has-text("Aceptar")', '[aria-label="Cerrar"]'):
+        try:
+            btn = page.locator(sel).first
+            if btn.is_visible(timeout=800):
+                btn.click()
+                time.sleep(0.4)
+        except Exception:
+            pass
+    try:
+        link = page.locator('a[href$="/medico-clinico"]:visible').first
+        if not link.is_visible(timeout=4000):
+            link = page.locator('a:has-text("Médico clínico"):visible').first
+        link.wait_for(state='visible', timeout=8000)
+        link.scroll_into_view_if_needed(timeout=5000)
+        link.click(timeout=10000)
+        page.wait_for_url('**/medico-clinico**', timeout=30000)
+        return True, f'enlace del sitio -> {page.url}'
+    except Exception as exc:
+        r.shot(page, shot_name)
+        try:
+            diag = page.evaluate("""() => {
+              const links = [...document.querySelectorAll('a')].filter(a => /m[eé]dico cl[ií]nico/i.test(a.textContent || '')).map(a => {
+                const rc = a.getBoundingClientRect();
+                const st = getComputedStyle(a);
+                return {href: a.href, vis: rc.width > 0 && rc.height > 0 && st.visibility !== 'hidden' && st.display !== 'none',
+                        rect: [Math.round(rc.x), Math.round(rc.y), Math.round(rc.width), Math.round(rc.height)]};
+              });
+              return {url: location.href, links: links.slice(0, 5)};
+            }""")
+        except Exception:
+            diag = {'url': page.url}
+        return False, f'falló clic en «Médico clínico» ({shot_name}.png): {exc} | diag={diag}'
+
+
 def real_doctoralia_flow(ctx, worker, r):
     """Sitio real: Doctoralia Argentina (www.doctoraliar.com). No inventa datos personales ni genera reservas."""
     page = ctx.new_page()
@@ -976,17 +1012,7 @@ def real_doctoralia_flow(ctx, worker, r):
     start_measuring(p, page)
 
     # Step 2: the person picks a specialty via the site itself (NO silent page.goto fallback).
-    nav_ok, nav_detail = False, ''
-    try:
-        link = page.locator('a:has-text("Médico clínico")').first
-        if link.is_visible(timeout=6000):
-            link.click()
-            page.wait_for_url('**/medico-clinico**', timeout=30000)
-            nav_ok, nav_detail = True, f'enlace del sitio -> {page.url}'
-        else:
-            nav_detail = 'enlace «Médico clínico» no visible en inicio'
-    except Exception as exc:
-        nav_detail = f'falló la elección de especialidad en el sitio: {exc}'
+    nav_ok, nav_detail = click_doctoralia_specialty(page, r, 'doctoralia-inicio-click-fail')
     r.check('doctoralia (recorrido completo · elección de especialidad): navega al listado real desde el sitio sin goto',
             nav_ok, nav_detail)
     if nav_ok:
@@ -1061,17 +1087,20 @@ def minimal_permissions_flow(pw, args, r):
         'assist:recent': {origin: 'https://www.doctoraliar.com', intent: 'turno', tabId, leftOrigin: false, at: Date.now()}
       });
     }""", tab_id)
-    page.locator('a:has-text("Médico clínico")').first.click(timeout=10000)
-    page.wait_for_url('**/medico-clinico**', timeout=30000)
-    time.sleep(2.0)
-    after_nav = worker.evaluate("""async (tabId) => {
-      const s = await chrome.storage.session.get(['assist:' + tabId, 'assist:recent']);
-      const badge = await chrome.action.getBadgeText({tabId});
-      return {active: s['assist:' + tabId] || null, recent: s['assist:recent'] || null, badge};
-    }""", tab_id)
-    r.check('permisos mínimos (sin permiso de sitio): al cambiar de página conserva objetivo reciente y muestra badge «•» para retomar en 1 clic',
-            after_nav['recent'] is not None and after_nav['recent'].get('intent') == 'turno' and after_nav['badge'] == '•',
-            after_nav)
+    nav_ok_a, nav_detail_a = click_doctoralia_specialty(page, r, 'minperm-medico-clinico-fail')
+    if nav_ok_a:
+        time.sleep(2.0)
+        after_nav = worker.evaluate("""async (tabId) => {
+          const s = await chrome.storage.session.get(['assist:' + tabId, 'assist:recent']);
+          const badge = await chrome.action.getBadgeText({tabId});
+          return {active: s['assist:' + tabId] || null, recent: s['assist:recent'] || null, badge};
+        }""", tab_id)
+        r.check('permisos mínimos (sin permiso de sitio): al cambiar de página conserva objetivo reciente y muestra badge «•» para retomar en 1 clic',
+                after_nav['recent'] is not None and after_nav['recent'].get('intent') == 'turno' and after_nav['badge'] == '•',
+                after_nav)
+    else:
+        r.check('permisos mínimos (sin permiso de sitio): al cambiar de página conserva objetivo reciente y muestra badge «•» para retomar en 1 clic',
+                False, nav_detail_a)
     ctx.close()
 
     # Part B: single-origin permission ONLY for https://www.doctoraliar.com/* (never <all_urls>)
