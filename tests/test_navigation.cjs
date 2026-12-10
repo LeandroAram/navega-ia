@@ -44,6 +44,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal((await send('start',{consent:true,snapshot:tracker.snapshot()})).ok,true);
   time=3000;tracker.pause();await send('save',{snapshot:tracker.snapshot()});
   boot(); // worker restart retains only session storage
+  grantedOrigins.add('https://example.org/*');
   tabs.set(7,{url:'https://example.org/next?private=not-stored'});
   listeners.update(7,{status:'complete'},tabs.get(7));await flush();
   assert.equal(injections.length,1);
@@ -91,8 +92,16 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(data['assist:recent'].intent,'turno');
   const before=injections.length;
   tabs.set(7,{url:'https://example.org/turnos'});listeners.update(7,{status:'complete'},tabs.get(7));await flush();await flush();
-  assert.equal(injections.length,before+1,'an objective alone re-opens the assistance on the same site');
+  assert.equal(injections.length,before+1,'with single-origin permission, an objective re-opens the assistance on the same site');
   assert.equal((await assistSend('load',{},sender('doc5'))).intent,'turno');
+  // Revoking single-origin permission stops auto-injection even on the same site, shows badge «•», and offers 1-click resume in popup.
+  grantedOrigins.delete('https://example.org/*');
+  tabs.set(7,{url:'https://example.org/turnos-2'});listeners.update(7,{status:'complete'},tabs.get(7));await flush();await flush();
+  assert.equal(injections.length,before+1,'after revoking site permission, does not auto-inject on a new same-origin page');
+  assert.equal(badges.get(7),'•');
+  const revokedStatus=await popupSend('status',{tabId:7,url:'https://example.org/turnos-2'});
+  assert.equal(revokedStatus.activeIntent,null);assert.equal(revokedStatus.recentIntent,'turno');assert.equal(revokedStatus.sameOrigin,true);
+  assert.equal((await popupSend('resume',{tabId:7,url:'https://example.org/turnos-2',intent:'turno'})).ok,true);
   // Leaving the site (e.g. external SSO/login) stops active tab injection, shows badge, keeps only recent code+origin.
   tabs.set(7,{url:'https://accounts.example.net/login'});listeners.update(7,{url:'https://accounts.example.net/login'},tabs.get(7));await flush();await flush();
   assert.equal(data['assist:7'],undefined,'leaving the site ends active tab injection');

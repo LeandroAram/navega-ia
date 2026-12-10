@@ -196,8 +196,20 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
         await setResumeBadge(tabId, true);
       }
       if (gone.length < live.length) {
-        if (change.status === 'complete') await setResumeBadge(tabId, false);
-        return change.status === 'complete';
+        if (change.status === 'complete') {
+          if (await hasOriginPermission(origin)) {
+            await setResumeBadge(tabId, false);
+            return true;
+          }
+          if (stored[aKey] && stored[aKey].origin === origin) {
+            await chrome.storage.session.remove(aKey);
+            if (recent && recent.tabId === tabId && recent.origin === origin) {
+              await chrome.storage.session.set({[RECENT_KEY]: {...recent, leftOrigin: true, at: Date.now()}});
+            }
+            await setResumeBadge(tabId, true);
+          }
+        }
+        return false;
       }
     }
     // Same tab returned to the original site after an external login/redirect: auto-resume only if the person opted in
