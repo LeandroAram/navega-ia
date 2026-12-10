@@ -283,12 +283,27 @@
     function rectOverlaps(a, b) {
       return a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
     }
+    function clippedByScrollAncestor(el, box) {
+      for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+        const s = getComputedStyle(p);
+        if (/(auto|scroll|overlay)/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 2) {
+          const r = p.getBoundingClientRect();
+          if (box.top < r.top || box.bottom > r.bottom) return true;
+        }
+      }
+      return false;
+    }
     function scrollIntoClearView(el, quiet) {
-      const box = el.getBoundingClientRect();
+      let box = el.getBoundingClientRect();
+      const clipped = clippedByScrollAncestor(el, box);
+      if (clipped) {
+        el.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'auto'});
+        box = el.getBoundingClientRect();
+      }
       const panel = host.getBoundingClientRect();
       const covered = panel.width > 0 && panel.height > 0 && rectOverlaps(panel, box);
       const edge = box.top < 24 || box.bottom > innerHeight - 24;
-      if (quiet && !edge && !covered) return;
+      if (quiet && !clipped && !edge && !covered) return;
       const behavior = profile.preferences.reduce_motion ? 'auto' : 'smooth';
       // When the panel is docked at the bottom and leaves a clear vertical band above it, scroll the field there.
       const freeBottom = panel.height > 0 && panel.top > box.height + 36 ? panel.top - 16 : innerHeight - 24;
