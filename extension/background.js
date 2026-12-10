@@ -107,7 +107,9 @@ async function assistMessage(message, sender) {
   const record = (await chrome.storage.session.get(key))[key];
   if (message.action === 'load') return {ok:true, intent: record && record.origin === origin ? record.intent : null};
   if (message.action === 'erase') {
-    await chrome.storage.session.remove([key, RECENT_KEY]);
+    const recent = freshRecent((await chrome.storage.session.get(RECENT_KEY))[RECENT_KEY]);
+    const drop = recent && recent.tabId === sender.tab.id && recent.origin === origin ? [key, RECENT_KEY] : [key];
+    await chrome.storage.session.remove(drop);
     await setResumeBadge(sender.tab.id, false);
     return {ok:true};
   }
@@ -189,8 +191,8 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     if (live.length) {
       const gone = live.filter(k => stored[k].origin !== origin);
       if (gone.length) await chrome.storage.session.remove(gone);
-      if (gone.includes(aKey) && recent) {
-        await chrome.storage.session.set({[RECENT_KEY]: {...recent, tabId, leftOrigin: true, at: Date.now()}});
+      if (gone.includes(aKey) && recent && recent.tabId === tabId && recent.origin === stored[aKey].origin) {
+        await chrome.storage.session.set({[RECENT_KEY]: {...recent, leftOrigin: true, at: Date.now()}});
         await setResumeBadge(tabId, true);
       }
       if (gone.length < live.length) {
