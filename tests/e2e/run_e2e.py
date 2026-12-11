@@ -392,9 +392,9 @@ TIP_JS = """() => { const host = [...document.querySelectorAll('[data-navega-own
 
 
 def secondary(p):
-    """While guiding, measurement and other tools are behind «Más ayudas»."""
+    """While guiding, measurement and other tools are behind «Más opciones»."""
     more = p.locator('#guide-more')
-    if more.is_visible() and more.inner_text() == 'Más ayudas':
+    if more.is_visible() and more.inner_text() == 'Más opciones':
         more.click()
         return True
     return False
@@ -490,9 +490,10 @@ def turnos_flow(ctx, worker, url, r):
         r.check('turnos: the offer can be rejected', p.locator('#offer').is_hidden())
         time.sleep(4)
         r.check('turnos: no new offer right after rejecting', p.locator('#offer').is_hidden())
+    p.locator('#guide-exit').click()
     p.locator('#need-help').click()
     r.check('turnos: «Necesito ayuda» still gives the next step after rejecting the offer',
-            'Siguiente paso' in p.locator('#intent-step').inner_text() and page.evaluate(HIGHLIGHTED) == ['Turnos'])
+            '«Turnos»' in p.locator('#intent-step').inner_text() and page.evaluate(HIGHLIGHTED) == ['Turnos'])
     secondary(p)  # measurement controls are among the secondary tools while guiding
     expand(p, 'details:has(#obs-consent)')
     p.locator('#obs-pause').click()
@@ -522,11 +523,11 @@ def turnos_flow(ctx, worker, url, r):
     r.check('turnos (accept): automatic offer appears', shown, p.locator('#obs-signals').inner_text())
     if shown:
         p.locator('#offer-yes').click()
-    r.check('guía (simulación): accepting help returns to the reduced panel even if «Más ayudas» was open',
-            p.locator('#guide-more').inner_text() == 'Más ayudas' and not p.locator('#tools').is_visible())
+    r.check('guía (simulación): accepting help returns to the reduced panel even if «Más opciones» was open',
+            p.locator('#guide-more').inner_text() == 'Más opciones' and not p.locator('#tools').is_visible())
     step = p.locator('#intent-step').inner_text()
     r.check('turnos (accept): accepting highlights a pertinent control and explains a concrete next step',
-            'Siguiente paso: usá el enlace «Turnos»' in step and page.evaluate(HIGHLIGHTED) == ['Turnos'] and p.locator('#choices').is_hidden(), step)
+            'Usá el enlace «Turnos»' in step and page.evaluate(HIGHLIGHTED) == ['Turnos'] and p.locator('#choices').is_hidden(), step)
     r.shot(page, 'turnos-4-aceptada')
     page.locator('[data-navega-focus]').click()  # the person uses the highlighted link
     page.wait_for_url('**/turnos.html')
@@ -544,12 +545,16 @@ def turnos_flow(ctx, worker, url, r):
     page.wait_for_url('**/solicitar.html')
     p = panel(page)
     ok, step = wait_text(p.locator('#intent-step'), 'Especialidad', timeout=10)
-    r.check('turnos: on the request form, the appointment form is guided (not the site search)', ok and 'Solicitar turno' in step, step)
+    r.check('turnos: on the request form, the appointment form is guided (not the site search)',
+            ok and page.evaluate("document.querySelector('[data-navega-focus]')?.id") == 'especialidad', step)
+    prog0 = p.locator('#intent-progress').inner_text()
+    r.check('utilidad (simulación): distingue elecciones pendientes y respondidas en el formulario',
+            p.locator('#intent-progress').is_visible() and 'Ahora:' in prog0 and 'Pendiente:' in prog0, prog0)
     compact = p.evaluate("""host => { const d = host.shadowRoot, v = el => !!el && el.getClientRects().length > 0;
       const shown = [...d.querySelectorAll('#body button, #body summary, #body input')].filter(v).map(b => b.textContent.trim() || b.id);
       return {shown, step: v(d.getElementById('intent-step')), tools: v(d.getElementById('tools')), pick: v(d.getElementById('pick'))}; }""")
-    r.check('guía (simulación): while guiding, the panel shows one instruction, pause/exit and «Más ayudas»; the other tools are folded away',
-            compact['step'] and not compact['tools'] and not compact['pick'] and len(compact['shown']) <= 5, compact['shown'])
+    r.check('guía (simulación): while guiding, the panel shows one instruction, pause/exit and «Más opciones»; the other tools are folded away',
+            compact['step'] and not compact['tools'] and not compact['pick'] and len(compact['shown']) <= 4, compact['shown'])
     r.shot(page, 'turnos-6-formulario')
     page.go_back()
     page.wait_for_url('**/turnos.html')
@@ -560,8 +565,12 @@ def turnos_flow(ctx, worker, url, r):
     page.wait_for_url('**/solicitar.html')
     p = panel(page)
     wait_text(p.locator('#intent-step'), 'Especialidad', timeout=10)
-    p.locator('#intent-options button', has_text='Ver todos los campos').click()
-    r.check('turnos: «Ver todos los campos» opens the field-by-field guide', p.locator('#form-out').is_visible(), p.locator('#form-step').inner_text())
+    secondary(p)
+    expand(p, '#tools')
+    p.locator('#h-form').click()
+    if p.locator('#form-choose').is_visible():
+        p.locator('#form-options button', has_text='Solicitar turno').click()
+    r.check('turnos: «Más opciones» abre la guía campo por campo cuando se necesita', p.locator('#form-out').is_visible(), p.locator('#form-step').inner_text())
     p.locator('#guide-more').click()  # back to the reduced panel
     page.evaluate("() => { const host = document.querySelector('body > div[data-navega-own]'); window.__panelClicks = 0; document.addEventListener('click', e => { if (e.composedPath().includes(host)) window.__panelClicks++; }, true); }")
     tip_js = TIP_JS
@@ -574,15 +583,18 @@ def turnos_flow(ctx, worker, url, r):
               ('Obra social (escribí «ninguna» si no tenés)', lambda: (page.locator('#obra').fill('ninguna'), page.keyboard.press('Tab')))]
     order_ok, empty_ok, enabled_ok, group_ok, tip_ok, seen, tips, empties = True, True, True, True, True, [], [], []
     for i, (name, act) in enumerate(person):
-        ok, step = wait_text(p.locator('#intent-step'), f'«{name}»', timeout=5)
+        needle = name.split(' (')[0]
+        ok, step = wait_text(p.locator('#intent-step'), needle, timeout=5)
+        if not ok:
+            ok, step = wait_text(p.locator('#intent-step'), needle.lower(), timeout=2)
         seen.append(step)
         order_ok &= ok
         time.sleep(0.4)
         t = page.evaluate(tip_js)
         tips.append(t)
-        tip_ok &= t['shown'] and t['apart'] and t['through'] and t['near'] and name.split(' (')[0] in t['text']
+        tip_ok &= t['shown'] and t['apart'] and t['through'] and t['near'] and (name.split(' (')[0].lower() in t['text'].lower())
         enabled_ok &= page.evaluate("() => !document.querySelector('[data-navega-focus]').disabled")
-        group_ok &= name not in ('Día', 'Modalidad') or (page.evaluate("document.querySelector('[data-navega-focus]').tagName") == 'FIELDSET' and 'cualquiera de las opciones disponibles' in step)
+        group_ok &= name not in ('Día', 'Modalidad') or (page.evaluate("document.querySelector('[data-navega-focus]').tagName") == 'FIELDSET' and 'Elegí una opción' in step)
         empty_ok &= page.evaluate("() => { const el = document.querySelector('[data-navega-focus]'); if (el.matches('fieldset')) return !el.querySelector('input:checked'); return el.type === 'radio' ? !document.querySelector(`input[name='${el.name}']:checked`) : !el.value; }")
         if name == 'Modalidad':
             same = page.evaluate("document.querySelector('[data-navega-focus]')?.tagName")
@@ -593,7 +605,7 @@ def turnos_flow(ctx, worker, url, r):
         if name == 'DNI':
             page.locator('#dni').fill('12.345.678')
             page.keyboard.press('Tab')
-            ok, err = wait_text(p.locator('#intent-step'), 'Primero corregí «DNI»', timeout=5)
+            ok, err = wait_text(p.locator('#intent-step'), 'Corregí «DNI»', timeout=5)
             time.sleep(0.5)
             covers = page.evaluate("""() => { const host = [...document.querySelectorAll('[data-navega-own]')].find(h => h.shadowRoot?.getElementById('tip'));
               const t = host.shadowRoot.getElementById('tip').getBoundingClientRect(), m = document.getElementById('dni-error').getBoundingClientRect();
@@ -615,43 +627,43 @@ def turnos_flow(ctx, worker, url, r):
             time.sleep(0.8)
             paused = '«Teléfono»' in p.locator('#intent-step').inner_text() and not page.evaluate(tip_js)['shown']
             p.locator('#guide-pause').click()
-            ok, _ = wait_text(p.locator('#intent-step'), '«Obra social', timeout=5)
-            r.check('guía (simulación): «Pausar guía» stops following (no tip, no changes); «Reanudar guía» picks up from the page state', paused and ok)
+            ok, _ = wait_text(p.locator('#intent-step'), 'obra social', timeout=5)
+            r.check('guía (simulación): «Pausar» stops following (no tip, no changes); «Reanudar» picks up from the page state', paused and ok)
         if act:
             act()
     panel_clicks = page.evaluate('window.__panelClicks')
     r.check('guía (simulación): each step follows the page state with no «Siguiente paso» (a read-only prefilled field is skipped)', order_ok, ' / '.join(s.split('Siguiente paso: ')[-1][:40] for s in seen))
     r.check('guía (simulación): the short instruction is next to the highlighted element, never over it, another field or the panel, and lets clicks through', tip_ok, tips)
-    aria = [s for s in seen if '«Modalidad»' in s or '«Obra social' in s]
+    aria = [s for s in seen if '«Modalidad»' in s or 'obra social' in s.lower()]
     r.check('turnos: fields and groups marked only with aria-required are recommended as next step, not skipped',
-            len(aria) == 2 and all('Siguiente paso:' in s for s in aria), aria)
+            len(aria) == 2, aria)
     r.check('turnos: NAVEGA-IA never filled a field (each was empty when highlighted)', empty_ok)
     r.check('turnos: no disabled control is highlighted', enabled_ok)
     r.check('turnos: a choice group is highlighted as a whole and the panel says any available option is fine', group_ok)
-    ok, step = wait_text(p.locator('#intent-step'), 'si usar «Confirmar turno»', timeout=5)
+    ok, step = wait_text(p.locator('#intent-step'), '«Confirmar turno»', timeout=5)
     r.check('turnos: at the end it stops before the final submission and leaves the decision to the person',
-            ok and 'vos decidís' in step and 'no lo pulsa' in p.locator('#intent-limit').inner_text()
+            ok and 'decidí' in step and 'Vos decidís' in p.locator('#intent-limit').inner_text()
             and page.evaluate(HIGHLIGHTED) == ['Confirmar turno'], step)
     r.check('guía (simulación): from acceptance to the final step, the only panel clicks were pause and resume (2), not one per field', panel_clicks == 2, panel_clicks)
     r.check('turnos: nothing was submitted', page.evaluate('window.__submits') == 0)
     r.shot(page, 'turnos-7-antes-del-envio')
     page.evaluate("document.getElementById('confirmar').disabled = true")
-    ok, step = wait_text(p.locator('#intent-step'), 'todavía no está disponible', timeout=5)
+    ok, step = wait_text(p.locator('#intent-step'), 'desactivado', timeout=5)
     r.check('turnos: a disabled submit button is not recommended; the panel says it is not available yet',
             ok and not page.evaluate(HIGHLIGHTED), step)
     page.evaluate("document.getElementById('confirmar').disabled = false")
-    ok, step = wait_text(p.locator('#intent-step'), 'si usar «Confirmar turno»', timeout=5)
+    ok, step = wait_text(p.locator('#intent-step'), '«Confirmar turno»', timeout=5)
     r.check('guía (simulación): when the site enables the submit button again, the guide updates by itself', ok, step)
     # Regression: clearing a text field marked only with aria-required="true" must return the guide to that field,
     # never keep recommending «Confirmar turno» and never store the typed content.
     page.locator('#obra').click()
     page.locator('#obra').fill('')
     page.keyboard.press('Tab')
-    ok_cleared, step_cleared = wait_text(p.locator('#intent-step'), '«Obra social', timeout=5)
+    ok_cleared, step_cleared = wait_text(p.locator('#intent-step'), 'obra social', timeout=5)
     hi_cleared = page.evaluate("document.querySelector('[data-navega-focus]')?.id || ''")
     stored_blob = json.dumps(worker.evaluate("async () => ({s: await chrome.storage.session.get(null), l: await chrome.storage.local.get(null)})"))
     r.check('guía (simulación): al vaciar un campo con solo aria-required="true", vuelve a señalarlo y no recomienda «Confirmar turno»',
-            ok_cleared and 'Confirmar turno' not in step_cleared and 'ya tienen respuesta' not in step_cleared
+            ok_cleared and 'Confirmar turno' not in step_cleared and 'Ya completaste' not in step_cleared
             and hi_cleared == 'obra' and 'ninguna' not in stored_blob.lower(),
             f'{step_cleared} | focus={hi_cleared}')
     page.evaluate("document.getElementById('obra').closest('p,div,label')?.remove(); document.getElementById('obra')?.remove(); document.querySelector('label[for=obra]')?.remove()")
@@ -664,6 +676,8 @@ def turnos_flow(ctx, worker, url, r):
     secondary(p)
     expand(p, '#tools')
     p.locator('#h-form').click()
+    while '«Día»' not in p.locator('#form-step').inner_text() and p.locator('#form-prev').is_enabled():
+        p.locator('#form-prev').click()
     while '«Día»' not in p.locator('#form-step').inner_text() and p.locator('#form-next').is_enabled():
         p.locator('#form-next').click()
     r.check('turnos: a radio group with aria-required is announced as required', '«Día» (obligatorio)' in p.locator('#form-step').inner_text(), p.locator('#form-step').inner_text())
@@ -869,26 +883,31 @@ def real_doctoralia_after_listing(page, r, panel_clicks, prefix='doctoralia'):
     """Steps 2-4 on Doctoralia starting from the real specialty listing (no personal data or booking created)."""
     p = panel(page)
     ok_persist, step2 = wait_text(p.locator('#intent-step'), 'horario', timeout=15)
-    hi2 = page.evaluate("""() => {
-      const el = document.querySelector('[data-navega-focus]');
-      if (!el) return null;
-      const st = getComputedStyle(el);
-      return {text: (el.innerText || '').trim(), cls: el.className || '', deco: st.textDecorationLine || ''};
-    }""")
-    r.check(f'{prefix} (2/4 listado): mantiene objetivo sola (0 clics en panel) y resalta horario disponible, no tachado',
-            ok_persist and hi2 is not None and 'line-through' not in hi2['deco'] and 'booked' not in hi2['cls'],
-            f'{step2} | {hi2}')
+    hi2 = page.evaluate("() => document.querySelector('[data-navega-focus]')?.innerText?.trim() || null")
+    filter_btns = p.locator('#intent-options button', has_text='Ir al filtro:')
+    r.check(f'{prefix} (2/4 listado): mantiene objetivo sola, no recomienda el primer horario y ofrece filtros reales del sitio',
+            ok_persist and hi2 is None and filter_btns.count() >= 1,
+            f'{step2} | hi={hi2} | filters={filter_btns.count()}')
+    if filter_btns.count():
+        filter_btns.first.click()
+        time.sleep(0.5)
+        hi_filter = page.evaluate("() => document.querySelector('[data-navega-focus]')?.innerText?.trim() || ''")
+        r.check(f'{prefix} (2/4 filtros): el acceso al filtro resalta un control real disponible del sitio',
+                bool(hi_filter), f'highlighted_filter={hi_filter}')
     r.shot(page, 'doctoralia-2-listado')
 
-    # Step 3: Click a real available slot to reach «Datos relativos a la cita» (no personal data typed)
-    page.locator('[data-navega-focus]').first.click()
+    # Step 3: Click a real available slot (chosen by the user, not auto-recommended) to reach «Datos relativos a la cita»
+    avail_slot = page.locator('button.calendar-slot-available:visible, a.calendar-slot-available:visible').first
+    avail_slot.scroll_into_view_if_needed(timeout=5000)
+    avail_slot.click()
     page.wait_for_url('**/booking/**', timeout=30000)
     time.sleep(2.5)
     p = panel(page)
     ok_book, step3 = wait_text(p.locator('#intent-now'), 'sacar un turno', timeout=15)
     step3_text = p.locator('#intent-step').inner_text()
-    r.check(f'{prefix} (3/4 datos de cita): mantiene objetivo sola tras elegir horario y acompaña la pantalla de cita',
-            ok_book and ('booking' in page.url), f'{page.url} | {step3_text}')
+    r.check(f'{prefix} (3/4 datos de cita): mantiene objetivo sola tras elegir horario y explica la elección en lenguaje cotidiano',
+            ok_book and ('booking' in page.url) and ('obra social' in step3_text.lower() or 'primera visita' in step3_text.lower()),
+            f'{page.url} | {step3_text}')
     r.shot(page, 'doctoralia-3-datos-cita')
 
     # Verify Back navigation updates the guide to the listing page automatically
@@ -909,21 +928,28 @@ def real_doctoralia_after_listing(page, r, panel_clicks, prefix='doctoralia'):
             time.sleep(1.2)
     except Exception:
         pass
-    p = panel(page)
-    ok_review, step_review = wait_text(p.locator('#intent-step'), 'Continuar', timeout=8)
-    r.check(f'{prefix} (revisión previa): con los datos de cita respondidos, la guía pasa sola a «Continuar» y deja la decisión a la persona',
-            ok_review and 'vos decidís' in step_review, step_review)
-    r.shot(page, 'doctoralia-3b-revision')
     try:
         primera = page.locator('input[type="radio"]:checked')
         if primera.count() == 0:
             page.locator('input[type="radio"]').first.click(force=True)
-            time.sleep(0.5)
+            time.sleep(0.8)
     except Exception:
         pass
+    p = panel(page)
+    ok_review, step_review = wait_text(p.locator('#intent-step'), 'Revisá los datos del turno', timeout=12)
+    rev_text = p.locator('#intent-review').inner_text() if p.locator('#intent-review').is_visible() else ''
+    r.check(f'{prefix} (revisión previa): muestra resumen visible del turno y pasa a «Continuar» dejando la decisión a la persona',
+            ok_review and 'Continuar' in step_review and 'Vos decidís' in p.locator('#intent-limit').inner_text() and bool(rev_text),
+            f'{step_review} | review={rev_text[:160]}')
+    r.shot(page, 'doctoralia-3b-revision')
     try:
         cont = page.locator('button:has-text("Continuar")').first
-        if cont.is_visible(timeout=3000) and not cont.is_disabled():
+        cont.wait_for(state='visible', timeout=5000)
+        for _ in range(10):
+            if not cont.is_disabled():
+                break
+            time.sleep(0.3)
+        if not cont.is_disabled():
             cont.click()
             page.wait_for_url('**/authentication/**', timeout=15000)
             time.sleep(2.0)

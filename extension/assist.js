@@ -181,9 +181,9 @@
     const connected = typeof chrome !== 'undefined' && !!chrome.runtime?.sendMessage;
     const box = document.createElement('div');
     box.id = 'assist-box';
-    box.innerHTML = `<div id="guide-bar" class="row" hidden><button id="guide-pause" class="secondary">Pausar guía</button><button id="guide-exit" class="secondary">Salir de la guía</button><button id="guide-more" class="secondary">Más ayudas</button></div>
+    box.innerHTML = `<div id="guide-bar" class="row" hidden><button id="guide-pause" class="secondary">Pausar</button><button id="guide-exit" class="secondary">Salir</button><button id="guide-more" class="secondary">Más opciones</button></div>
       <div id="offer" class="offer" role="region" aria-label="Sugerencia de ayuda" hidden>
-        <p id="offer-text"><strong>¿Querés una ayuda?</strong> Notamos algunas señales de que esta parte puede estar costando. Puede ser normal; vos decidís.</p>
+        <p id="offer-text"><strong>¿Necesitás ayuda con este paso?</strong> Vos decidís si activarla.</p>
         <button id="offer-yes">Sí, ayudame</button>
         <button id="offer-no" class="secondary">Ahora no</button>
         <button id="offer-never" class="secondary">No ofrecer más en esta pestaña</button>
@@ -199,11 +199,13 @@
         <div id="intent-out" hidden>
           <p id="intent-now"></p>
           <p id="intent-step" role="status"></p>
+          <ul id="intent-progress" class="step-list" aria-label="Estado de los pasos" hidden></ul>
+          <div id="intent-review" class="review-card" hidden></div>
           <button id="intent-next">Siguiente paso</button>
           <div id="intent-filter-wrap" hidden><label for="intent-filter" class="field-label">Filtrar estas opciones (escribí parte del trámite u organismo)</label><input id="intent-filter" type="search" autocomplete="off"><p id="intent-count"></p></div>
           <p id="intent-limit"></p>
           <div id="intent-options" role="list"></div>
-          <p class="note">NAVEGA-IA resalta y explica. No pulsa por vos, no completa datos personales y no confirma solicitudes.</p>
+          <p class="note">NAVEGA-IA te guía paso a paso. Vos elegís y confirmás.</p>
           <button id="intent-change" class="secondary">Cambiar objetivo</button>
         </div>
       </div>
@@ -434,12 +436,42 @@
       get('intent-q').focus();
     }
     let nextTip = '';
-    function showIntentStep(text, limit, options, chooser) {
+    function showIntentStep(text, limit, options, chooser, {progress = null, review = null} = {}) {
       tipText = highlighted ? nextTip : ''; nextTip = '';
       setGuiding(true);
       // An option that opens a secondary tool also shows it (leaves the reduced panel).
       options = options.map(o => ({...o, go: (...args) => { const result = o.go(...args); if (get('tools').open && !expanded) { expanded = true; setGuiding(guiding); } return result; }}));
       get('intent-step').textContent = text;
+      const progEl = get('intent-progress');
+      if (progress && progress.length) {
+        progEl.replaceChildren(...progress.map(item => {
+          const li = document.createElement('li');
+          li.dataset.state = item.state;
+          const prefix = item.state === 'done' ? 'Listo: ' : item.state === 'error' ? 'Corregir: ' : item.state === 'current' ? 'Ahora: ' : 'Pendiente: ';
+          li.textContent = prefix + item.label;
+          return li;
+        }));
+        progEl.hidden = false;
+      } else {
+        progEl.replaceChildren();
+        progEl.hidden = true;
+      }
+      const revEl = get('intent-review');
+      if (review && review.length) {
+        const h = document.createElement('h3');
+        h.textContent = 'Resumen visible del turno';
+        const dl = document.createElement('dl');
+        for (const row of review) {
+          const dt = document.createElement('dt'); dt.textContent = row.label;
+          const dd = document.createElement('dd'); dd.textContent = row.value;
+          dl.append(dt, dd);
+        }
+        revEl.replaceChildren(h, dl);
+        revEl.hidden = false;
+      } else {
+        revEl.replaceChildren();
+        revEl.hidden = true;
+      }
       get('intent-limit').textContent = limit;
       get('intent-limit').hidden = !limit;
       list(get('intent-options'), options, o => o.label);
@@ -456,8 +488,8 @@
       highlight(c.el, focus, quiet);
       nextTip = `Usá «${clip(c.name, 60)}»`;
       const d = Intent.destination(c.el, location.href), note = Intent.siteRule(location.href)?.note;
-      showIntentStep(`Siguiente paso: usá el ${describeTarget(c)}${c.context ? ` de «${c.context}»` : ''}, que está resaltado. NAVEGA-IA no lo activa por vos.`,
-        Intent.explain(d) + (note && d.kind === 'external' ? ' ' + note : ''), [], false);
+      const limit = d.kind === 'page' ? '' : Intent.explain(d) + (note && d.kind === 'external' ? ' ' + note : '');
+      showIntentStep(`Usá el ${describeTarget(c)}${c.context ? ` de «${c.context}»` : ''} para continuar.`, limit, [], false);
     }
     // --- what the site shows while it is not ready, so a site's wait is never taken as the person's difficulty ---
     let lastMutation = performance.now(), waitTimer = null, busyCache = {t: -Infinity, value: false};
@@ -469,8 +501,9 @@
     const WAIT_MS = 15000;
     function siteState() {
       const shown = sel => [...document.querySelectorAll(sel)].filter(visible);
-      // A progress bar means loading only while it is indeterminate or not yet full (step indicators can stay at 100 %).
-      const pending = bar => !bar.hasAttribute('aria-valuenow') || Number(bar.getAttribute('aria-valuenow')) < Number(bar.getAttribute('aria-valuemax') || 100);
+      // An indeterminate progressbar (no aria-valuenow) or one labelled "cargando" means loading;
+      // determinate step bars (e.g. 15% of a multi-step booking flow) do not block the form.
+      const pending = bar => !bar.hasAttribute('aria-valuenow') || Intent.LOADING.test(nameOf(bar) + ' ' + textOf(bar));
       if (shown('[aria-busy="true"]').length || shown('[role="progressbar"],progress').some(pending)) return 'loading';
       // Full-page loading screens («Cargando información…») show little visible text (scripts are not counted).
       const text = document.body.innerText || '';
@@ -608,7 +641,8 @@
       const mustAvoid = [panel, r, ...activeParts, ...errRects];
       const scope = el.closest('form') || document.body;
       const others = [...scope.querySelectorAll('input:not([type="hidden"]),select,textarea,button,label,legend')].filter(e => visible(e) && e !== el && !el.contains(e)).map(textRect);
-      const preferAvoid = [...mustAvoid, ...others];
+      const infoCards = [...document.querySelectorAll('aside,.custom-doctor-card,[class*="price"],[class*="summary"]')].filter(e => visible(e) && !own(e) && !e.contains(el)).map(e => e.getBoundingClientRect());
+      const preferAvoid = [...mustAvoid, ...others, ...infoCards];
       const inside = Math.max(...activeParts.map(p => p.right), r.left);
       const fits = ([x, y], w, h) => x >= 4 && y >= 4 && x + w <= innerWidth - 4 && y + h <= innerHeight - 4;
       const clearOf = ([x, y], w, h, list) => list.every(b => x + w <= b.left || x >= b.right || y + h <= b.top || y >= b.bottom);
@@ -700,9 +734,9 @@
       const b = root.getElementById('body');
       b?.toggleAttribute('data-guiding', on && !expanded);
       b?.toggleAttribute('data-paused', paused);
-      get('guide-more').textContent = expanded ? 'Menos ayudas' : 'Más ayudas';
+      get('guide-more').textContent = expanded ? 'Menos opciones' : 'Más opciones';
       get('guide-bar').hidden = !on;
-      get('guide-pause').textContent = paused ? 'Reanudar guía' : 'Pausar guía';
+      get('guide-pause').textContent = paused ? 'Reanudar' : 'Pausar';
       placeTip();
     }
     const shortOf = text => clip(text.split(/(?<=\.)\s/)[0], 120);
@@ -742,11 +776,121 @@
     });
     watch.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['aria-invalid', 'aria-disabled', 'hidden', 'style', 'class', 'disabled']});
     signal.addEventListener('abort', () => { watch.disconnect(); clearInterval(tipTimer); clearTimeout(recompute); tipHost.remove(); }, {once: true});
-    // The site's own message for a field: aria-errormessage / aria-describedby, else the browser's validation message.
-    function errorText(el) {
+    // The site's own message for a field: aria-errormessage / aria-describedby, nearby alert, or browser validation message.
+    function siteErrorText(el) {
       const ids = [el.getAttribute('aria-errormessage'), el.getAttribute('aria-describedby')].filter(Boolean).join(' ').split(/\s+/);
-      const own = ids.map(id => id && document.getElementById(id)).filter(e => e && visible(e)).map(textOf).join(' ');
-      return clip(own || el.validationMessage || '', 140);
+      const linked = ids.map(id => id && document.getElementById(id)).filter(e => e && visible(e)).map(textOf).join(' ');
+      if (linked) return clip(linked, 140);
+      const wrap = el.closest?.('fieldset,p,div,section') || el.parentElement;
+      if (wrap && wrap !== document.body) {
+        const near = [...wrap.querySelectorAll('[role="alert"],.error,.invalid-feedback,.field-error,.form-error')].filter(e => visible(e) && !e.contains(el)).map(textOf).join(' ');
+        if (near) return clip(near, 140);
+      }
+      return '';
+    }
+    function errorText(el) {
+      return clip(siteErrorText(el) || el.validationMessage || '', 140);
+    }
+    function errorExplanation(el) {
+      const ownMsg = siteErrorText(el);
+      if (ownMsg) return `el sitio indica «${ownMsg}»`;
+      const v = el.willValidate ? el.validity : null;
+      if (v?.valueMissing) return 'falta completar este dato';
+      if (v?.typeMismatch) return 'revisá el formato (por ejemplo, correo o teléfono)';
+      if (v?.tooShort || v?.tooLong) return 'revisá la cantidad de caracteres';
+      if (v?.patternMismatch) return 'el formato no coincide con lo que pide el sitio';
+      if (v?.rangeUnderflow || v?.rangeOverflow) return 'el valor está fuera del rango permitido';
+      const browserMsg = clip(el.validationMessage || '', 120);
+      return browserMsg ? `el sitio indica «${browserMsg}»` : 'el sitio marca un error en este campo';
+    }
+    const COVERAGE_CUE = /(obra social|cobertura|prepaga|seguro m[eé]dico)/i;
+    const NO_COVERAGE_CUE = /(sin obra social|particular|sin cobertura)/i;
+    function plainFieldInstruction(pending, form) {
+      const group = groupOf(pending.el);
+      const name = pending.name || 'sin etiqueta';
+      const formatError = !pending.invalid && pending.el.willValidate && !pending.el.validity.valid && !pending.el.validity.valueMissing;
+      if (pending.invalid || formatError) {
+        return {
+          text: `Corregí «${name}»: ${errorExplanation(pending.el)}.`,
+          tip: `Corregí «${clip(name, 45)}»`
+        };
+      }
+      const isCoverage = COVERAGE_CUE.test(name + ' ' + (pending.section || ''));
+      if (isCoverage) {
+        const noCov = pending.section && NO_COVERAGE_CUE.test(name) ? name : '';
+        return {
+          text: noCov
+            ? `Elegí tu obra social. Si pagás la consulta de forma particular, usá «${noCov}».`
+            : `Elegí tu obra social o cobertura médica. Si pagás de forma particular, buscá la opción sin obra social.`,
+          tip: noCov ? 'Elegí tu obra social o marcá esta opción' : 'Elegí tu obra social'
+        };
+      }
+      if (group) {
+        return {
+          text: `Elegí una opción en «${name}» para continuar.`,
+          tip: `Elegí una opción de «${clip(name, 45)}»`
+        };
+      }
+      if (pending.section) {
+        return {
+          text: `Completá «${pending.section}» o marcá «${name}» si corresponde.`,
+          tip: `Completá «${clip(pending.section, 40)}» o marcá esta opción`
+        };
+      }
+      if (pending.kind === 'lista') {
+        return {
+          text: `Elegí una opción en «${name}» para continuar.`,
+          tip: `Elegí «${clip(name, 45)}»`
+        };
+      }
+      let text = `Completá «${name}» para continuar.`;
+      if (pending.sensitive) text += ' Dato sensible: completalo vos (no lo leemos ni guardamos).';
+      return {text, tip: `Completá «${clip(name, 45)}»`};
+    }
+    function buildFormProgress(fields, form, pending, unavailable) {
+      const relevant = fields.filter(s => (s.required || s.invalid) && !unavailable(s));
+      if (relevant.length < 2) return null;
+      return relevant.slice(0, 6).map(s => {
+        const label = clip(s.section || s.name || 'Campo', 42);
+        const formatErr = !s.invalid && s.el.willValidate && !s.el.validity.valid && !s.el.validity.valueMissing;
+        const state = (s.invalid || formatErr) ? 'error' : answered(s, form) ? 'done' : s === pending ? 'current' : 'todo';
+        return {label, state};
+      });
+    }
+    const IGNORE_SUMMARY_LINE = /^(cambiar( la fecha)?|ver mapa|seleccionar|continuar|confirmar|reservar|volver|editar|cerrar)$/i;
+    function appointmentSummary() {
+      const cards = [...document.querySelectorAll('.custom-doctor-card,aside,[class*="booking-summary"],[class*="appointment-summary"],[data-navega-summary]')].filter(e => visible(e) && !own(e));
+      const rows = [], seen = new Set();
+      const add = (label, value) => {
+        const clean = clip(value || '', 90);
+        if (!clean || seen.has(label)) return;
+        seen.add(label);
+        rows.push({label, value: clean});
+      };
+      for (const card of cards) {
+        const lines = (card.innerText || '').split(/\n+/).map(s => s.trim()).filter(s => s.length >= 2 && !IGNORE_SUMMARY_LINE.test(s));
+        if (!lines.length || lines.length > 20) continue;
+        for (const line of lines) {
+          if (!seen.has('Profesional') && /^(dr\.?|dra\.?|lic\.?|prof\.?|m[eé]d\.?)\s+\S/i.test(line)) { add('Profesional', line); continue; }
+          if (!seen.has('Fecha y horario') && (/\b\d{1,2}\s+[a-záéíóú]{3,}\.?\s+\d{4}\b/i.test(line) || /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(line)) && /\b\d{1,2}:\d{2}\b/.test(line)) { add('Fecha y horario', line); continue; }
+          if (!seen.has('Modalidad') && /\b(presencial|en l[ií]nea|consulta online|videoconsulta|teleconsulta)\b/i.test(line)) { add('Modalidad', line); continue; }
+          if (!seen.has('Precio') && /(\$\s*\d[\d.,]*|\bARS\s*\d|\bsin cargo\b|\bgratuito\b)/i.test(line)) { add('Precio', line); continue; }
+          if (!seen.has('Pago') && /\b(efectivo|tarjeta|transferencia|mercado\s*pago)\b/i.test(line)) { add('Pago', line); continue; }
+          if (seen.has('Profesional') && !seen.has('Especialidad') && !/\d{2,}/.test(line) && line.length < 70) { add('Especialidad', line); continue; }
+          if (!seen.has('Ubicación') && (/\b(av\.?|calle|piso|dto\.?|depto\.?|consultorio|cl[ií]nica|hospital|centro|galer[ií]a|buenos aires|caba|avellaneda|c[oó]rdoba|rosario|mendoza)\b/i.test(line) || /,\s*[A-ZÁÉÍÓÚ]/.test(line))) { add('Ubicación', line); continue; }
+        }
+        if (rows.length) break;
+      }
+      // Also capture visible "Motivo de la visita" value if Doctoralia shows it above the form.
+      if (!seen.has('Motivo')) {
+        const motivoH = [...document.querySelectorAll('h2,h3,h4,label,p,div')].find(e => visible(e) && !own(e) && /^motivo de la visita\s*\*?$/i.test(textOf(e)));
+        const picker = motivoH?.parentElement?.querySelector('.custom-picker,.card-body');
+        if (picker && visible(picker)) {
+          const val = (picker.innerText || '').split(/\n+/).map(s => s.trim()).find(s => s && !IGNORE_SUMMARY_LINE.test(s) && !/^seleccion[aá]/i.test(s));
+          if (val) add('Motivo', val);
+        }
+      }
+      return rows;
     }
     const TIME_TEXT = /^\d{1,2}:\d{2}$/;
     const BOOKED_CLS = /(booked|occupied|unavailable|disabled|ocupado|no-disponible)/i;
@@ -765,12 +909,35 @@
       });
       return {all, available};
     }
+    const FILTER_CUE = /^(fechas? disponibles?|obra social|cobertura|m[aá]s filtros|filtros?|modalidad|disponibilidad|ordenar|ubicaci[oó]n|en l[ií]nea|presencial|precio)\b/i;
+    function listingFilters() {
+      const seen = new Set(), out = [];
+      for (const el of document.querySelectorAll('button,select,[role="button"],[role="combobox"]')) {
+        if (own(el) || !visible(el) || el.matches(':disabled,[aria-disabled="true"]')) continue;
+        const name = nameOf(el);
+        if (!name || name.length > 40 || !FILTER_CUE.test(name)) continue;
+        const k = Intent.normalize(name);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push({el, name, kind: kindOf(el)});
+        if (out.length >= 4) break;
+      }
+      return out;
+    }
     const SPECIALTY_FIELD = /(especialidad|profesional|m[eé]dico|prestaci[oó]n)/i;
+    const LOCATION_FIELD = /(buenos aires|localidad|ciudad|ubicaci[oó]n|barrio|zona)/i;
     function specialtySearch() {
       return [...document.querySelectorAll('input[type="search"],input[type="text"],input:not([type])')].find(el => {
         if (own(el) || !visible(el) || el.matches(':disabled,[readonly]')) return false;
         const cue = [el.getAttribute('placeholder'), el.getAttribute('aria-label'), labelOf(el)].filter(Boolean).join(' ');
         return SPECIALTY_FIELD.test(cue);
+      }) || null;
+    }
+    function locationSearch() {
+      return [...document.querySelectorAll('input[type="search"],input[type="text"],input:not([type])')].find(el => {
+        if (own(el) || !visible(el) || el.matches(':disabled,[readonly]')) return false;
+        const cue = [el.getAttribute('name'), el.getAttribute('placeholder'), el.getAttribute('aria-label'), labelOf(el)].filter(Boolean).join(' ');
+        return el.name === 'loc' || LOCATION_FIELD.test(cue);
       }) || null;
     }
     let lastStepSig = '';
@@ -783,11 +950,11 @@
       if (loginPage()) {
         clearHighlight();
         const service = Intent.siteRule(location.href)?.login;
-        const msg = `Llegaste a una pantalla de inicio de sesión${service ? ` de ${service}` : ''}. Hasta acá acompaña este tramo: iniciar sesión lo hacés vos.`;
+        const msg = `Llegaste al inicio de sesión${service ? ` de ${service}` : ''}. Ingresá con tu cuenta para seguir.`;
         if (auto && lastStepSig === 'login|' + location.href) return;
         lastStepSig = 'login|' + location.href;
         showIntentStep(msg,
-          'Observación pausada en esta pantalla: NAVEGA-IA no lee ni guarda tus credenciales. Llegar acá no es tener el turno: cuando ingreses, la guía retoma tu objetivo sin empezar de cero.', [], true);
+          'Observación pausada: no leemos ni guardamos credenciales. Llegar acá no es tener el turno; al volver, la guía retoma tu objetivo.', [], true);
         used('intent');
         return;
       }
@@ -798,43 +965,47 @@
         // A choice group is unavailable only when all its options are.
         const unavailable = s => s.el.matches('input[type="radio"]') ? radios(s.el, form).every(r => r.matches(':disabled')) : s.el.matches(':disabled,[readonly]');
         const pending = fields.find(s => s.invalid) || fields.find(s => s.required && !unavailable(s) && !answered(s, form));
-        const guide = {label: 'Ver todos los campos, uno por uno', go: () => { expanded = true; setGuiding(true); get('tools').open = true; guideForm(form, false); }};
+        const progress = buildFormProgress(fields, form, pending, unavailable);
         if (pending) {
           const group = groupOf(pending.el);
           const target = group || pending.el;
           const name = pending.name || 'sin etiqueta';
           const formatError = !pending.invalid && pending.el.willValidate && !pending.el.validity.valid && !pending.el.validity.valueMissing;
           const errMsg = errorText(pending.el);
-          const sig = `field|${name}|${pending.invalid ? 1 : 0}|${formatError ? 1 : 0}|${errMsg}`;
+          const progSig = (progress || []).map(p => `${p.label}:${p.state}`).join(',');
+          const sig = `field|${name}|${pending.invalid ? 1 : 0}|${formatError ? 1 : 0}|${errMsg}|${progSig}`;
           if (auto && highlighted === target && lastStepSig === sig) { placeTip(); return; }
           lastStepSig = sig;
           highlight(target, focus && !group, auto);
-          nextTip = pending.invalid || formatError ? `Revisá «${clip(name, 50)}»: el sitio marca un error` : group ? `Elegí una opción de «${clip(name, 50)}»` : pending.section ? `Completá «${pending.section}» o marcá esta opción` : `Completá «${clip(name, 50)}»`;
-          let text = pending.invalid || formatError
-            ? `En ${formTitle(form)}: Primero corregí «${name}»: ${pending.invalid ? 'el sitio lo marca con un error' : 'el dato no tiene el formato que pide el sitio'}${errMsg ? ` («${errMsg}»)` : ''}.`
-            : group
-            ? `En ${formTitle(form)}: Siguiente paso: elegí una opción de «${name}»${pending.required ? ' (obligatorio)' : ''}. Podés elegir cualquiera de las opciones disponibles: NAVEGA-IA no elige por vos.`
-            : pending.section
-            ? `En ${formTitle(form)}: Siguiente paso: completá «${pending.section}» (obligatorio) o, si corresponde, marcá «${name}». Vos elegís.`
-            : `En ${formTitle(form)}: Siguiente paso: ${pending.kind} «${name}»${pending.required ? ' (obligatorio)' : ''}.`;
-          if (pending.sensitive) text += ' Es un dato sensible: completalo vos.';
-          showIntentStep(text, group ? 'La guía sigue sola cuando elegís una opción.' : 'La guía sigue sola cuando pasás al siguiente campo.', [guide], false);
+          const instr = plainFieldInstruction(pending, form);
+          nextTip = instr.tip;
+          showIntentStep(instr.text, '', [], false, {progress});
+        } else if (siteState() === 'loading') {
+          clearHighlight();
+          lastStepSig = 'form-loading';
+          showIntentStep('La página todavía está cargando. Esperá un momento antes de confirmar.',
+            'Mientras carga, la medición se suspende.', [], true, {progress});
+          waitTimer = setTimeout(() => { if (!signal.aborted && intent && guiding && !paused) intentStep({focus: false, waited: waited + 1000, auto: true}); }, 1000);
         } else {
           const button = form.form ? submitButtonOf(form.form) : looseSubmit(form.loose);
+          const review = appointmentSummary();
           if (button?.matches(':disabled,[aria-disabled="true"]')) {
             const sig = `disabled|${submit || ''}`;
             if (auto && lastStepSig === sig) return;
             lastStepSig = sig;
             clearHighlight();
-            showIntentStep(`Los campos obligatorios de ${formTitle(form)} ya tienen respuesta, pero el botón «${submit}» todavía no está disponible: el sitio lo tiene desactivado. Revisá si falta algún dato o aviso.`,
-              'NAVEGA-IA no puede activarlo ni sabe cuándo el sitio lo habilitará.', [guide], false);
+            showIntentStep(`El botón «${submit}» todavía está desactivado en el sitio. Revisá si falta algún dato o aviso.`,
+              '', [], false, {progress, review});
           } else {
-            const sig = `ready|${submit || ''}`;
+            const revSig = review.map(r => r.label + ':' + r.value).join('|');
+            const sig = `ready|${submit || ''}|${revSig}`;
             if (auto && highlighted === (button || null) && lastStepSig === sig) { placeTip(); return; }
             lastStepSig = sig;
-            if (button) { highlight(button, false, auto); nextTip = `Revisá tus datos. «${clip(submit, 40)}» lo decidís vos`; }
-            showIntentStep(`Los campos obligatorios de ${formTitle(form)} ya tienen respuesta. Revisá tus datos${submit ? ` y, cuando estés de acuerdo, vos decidís si usar «${submit}»` : ''}.`,
-              Intent.explain({kind: 'submit'}), [guide], false);
+            if (button) { highlight(button, false, auto); nextTip = `Revisá y decidí si usar «${clip(submit, 36)}»`; }
+            const msg = review.length
+              ? `Revisá los datos del turno${submit ? ` y, si está todo bien, tocá «${submit}»` : ''}.`
+              : `Ya completaste lo obligatorio. Revisá tus datos${submit ? ` y decidí si usar «${submit}»` : ''}.`;
+            showIntentStep(msg, 'Vos decidís si continuar o confirmar.', [], false, {progress, review});
           }
         }
         used('intent');
@@ -842,35 +1013,62 @@
       }
       if (intent === 'turno') {
         const {all: allSlots, available: openSlots} = timeSlots();
+        const filters = listingFilters();
+        const filterOpts = filters.map(f => ({
+          label: `Ir al filtro: «${f.name}»`,
+          go: () => {
+            highlight(f.el, true);
+            nextTip = `Usá «${clip(f.name, 45)}» para filtrar`;
+            showIntentStep(`Usá el filtro «${f.name}» resaltado para acotar resultados y después elegí un horario.`, '', filterOpts, false);
+          }
+        }));
         if (openSlots.length) {
-          const first = openSlots[0];
-          const sig = `slots|${openSlots.length}|${textOf(first)}`;
-          if (auto && highlighted === first && lastStepSig === sig) { placeTip(); return; }
+          const sig = `slots|${openSlots.length}|${filters.map(f => f.name).join(',')}`;
+          if (auto && lastStepSig === sig) { placeTip(); return; }
           lastStepSig = sig;
-          highlight(first, false, auto);
-          nextTip = 'Elegí fecha y horario disponibles (NAVEGA-IA no elige por vos)';
-          showIntentStep('Elegí el profesional, la fecha y el horario que prefieras entre los disponibles.',
-            'NAVEGA-IA no elige ni reserva por vos: la guía sigue cuando seleccionás un horario.', [], false);
+          // Never highlight the first slot as if it were recommended: let the person choose professional and time.
+          clearHighlight();
+          const msg = filters.length
+            ? 'Elegí el profesional y el horario disponible que prefieras, o acotá la búsqueda con los filtros del sitio.'
+            : 'Elegí el profesional, la fecha y el horario disponible que prefieras.';
+          showIntentStep(msg, '', filterOpts, false);
           used('intent');
           return;
         }
         if (allSlots.length) {
           clearHighlight();
           lastStepSig = 'slots-empty';
-          showIntentStep('El sitio no muestra horarios disponibles en esta vista (los que figuran están ocupados). No es un error tuyo: probá otro día u otro profesional.',
-            'NAVEGA-IA no inventa disponibilidad.', [{label: 'Volver a buscar el paso', go: () => intentStep()}], true);
+          const altOpts = [...filterOpts, {label: 'Volver a revisar disponibilidad', go: () => intentStep()}];
+          showIntentStep('Los horarios visibles están ocupados. Probá otro día, otro profesional o ajustá los filtros.',
+            '', altOpts, true);
           used('intent');
           return;
         }
         const spec = specialtySearch();
         if (spec) {
-          const sig = `spec|${spec.getAttribute('placeholder') || ''}`;
-          if (auto && highlighted === spec && lastStepSig === sig) { placeTip(); return; }
+          const loc = locationSearch();
+          const specFilled = hasContent(spec);
+          const locEmpty = loc && !hasContent(loc);
+          const target = specFilled && locEmpty ? loc : spec;
+          const sig = `spec|${specFilled ? 1 : 0}|${loc ? (locEmpty ? 1 : 2) : 0}`;
+          if (auto && highlighted === target && lastStepSig === sig) { placeTip(); return; }
           lastStepSig = sig;
-          highlight(spec, focus, auto);
-          nextTip = 'Escribí la especialidad que necesitás';
-          showIntentStep('Escribí la especialidad o profesional que buscás y elegí una opción de la lista.',
-            'Vos elegís la especialidad: la guía sigue cuando avanzás al listado.', [], false);
+          highlight(target, focus, auto);
+          const opts = [];
+          if (loc && target === spec) {
+            opts.push({label: 'Ir a localidad / ciudad', go: () => {
+              highlight(loc, true);
+              nextTip = 'Escribí tu ciudad o barrio';
+              showIntentStep('Indicá la localidad o barrio donde buscás turno y después tocá «Buscar».', '', [], false);
+            }});
+          }
+          nextTip = target === loc ? 'Indicá tu ciudad o zona (opcional)' : 'Escribí la especialidad que buscás';
+          const msg = target === loc
+            ? 'Si querés filtrar por zona, indicá la localidad; si no, tocá «Buscar».'
+            : loc
+              ? 'Escribí la especialidad o profesional que buscás. También podés indicar localidad antes de buscar.'
+              : 'Escribí la especialidad o profesional que buscás y elegí una opción de la lista.';
+          showIntentStep(msg, '', opts, false);
           used('intent');
           return;
         }
@@ -955,7 +1153,64 @@
       get('choices').hidden = false;
       get('choice-list').querySelector('button')?.focus();
     }
-    function hideOffer() { get('offer').hidden = true; offerVisible = false; onChange?.(); }
+    let offerAction = null;
+    function activateTurnoStep() {
+      if (!intent) {
+        intent = 'turno';
+        if (connected) assistRequest('save', {intent});
+      }
+      intentStep();
+    }
+    function contextualOffer() {
+      const form = relatedForm() || formCandidates().find(c => !c.search);
+      if (form) {
+        const {steps: fields} = formSteps(form, sensitive);
+        const unavailable = s => s.el.matches('input[type="radio"]') ? radios(s.el, form).every(r => r.matches(':disabled')) : s.el.matches(':disabled,[readonly]');
+        const isTurnoForm = !!intent || Intent.score('turno', form.name || '') > 0 || Intent.score('turno', form.submit || '') > 0 || fields.some(s => COVERAGE_CUE.test((s.name || '') + ' ' + (s.section || '')));
+        const goForm = () => isTurnoForm ? activateTurnoStep() : (expanded = true, setGuiding(true), get('tools').open = true, guideForm(form, false));
+        const bad = fields.find(s => s.invalid || (!s.invalid && s.el.willValidate && !s.el.validity.valid && !s.el.validity.valueMissing));
+        if (bad) {
+          const name = clip(bad.name || 'este campo', 45);
+          return {title: `¿Necesitás ayuda para corregir «${name}»?`, yes: 'Sí, ver cómo corregirlo', go: goForm};
+        }
+        const pending = fields.find(s => s.required && !unavailable(s) && !answered(s, form));
+        if (pending) {
+          const rawName = pending.section || pending.name || 'este paso';
+          if (COVERAGE_CUE.test(rawName)) {
+            return {title: '¿Necesitás ayuda para elegir la cobertura?', yes: 'Sí, guiarme en este paso', go: goForm};
+          }
+          return {title: `¿Necesitás ayuda con «${clip(rawName, 45)}»?`, yes: 'Sí, mostrar este paso', go: goForm};
+        }
+      }
+      const {all: allSlots, available: openSlots} = timeSlots();
+      if (openSlots.length || allSlots.length) {
+        return {
+          title: openSlots.length ? '¿Necesitás ayuda para filtrar horarios o profesionales?' : '¿Necesitás ayuda para encontrar otra disponibilidad?',
+          yes: 'Sí, ver filtros disponibles',
+          go: activateTurnoStep
+        };
+      }
+      if (specialtySearch()) {
+        return {
+          title: '¿Necesitás ayuda para buscar tu especialidad?',
+          yes: 'Sí, empezar búsqueda',
+          go: activateTurnoStep
+        };
+      }
+      if (intent) {
+        return {
+          title: `¿Necesitás ayuda para ${Intent.INTENTS[intent].label}?`,
+          yes: 'Sí, mostrar el siguiente paso',
+          go: () => intentStep()
+        };
+      }
+      return {
+        title: '¿Necesitás ayuda con esta pantalla?',
+        yes: 'Sí, ayudame',
+        go: () => { showChoices(true); askIntent(); }
+      };
+    }
+    function hideOffer() { get('offer').hidden = true; offerVisible = false; offerAction = null; onChange?.(); }
     function consider(raw, state) {
       lastRaw = raw;
       if (!model || offerVisible || profile.preferences.offers !== 'auto' || !raw || !state) return null;
@@ -963,12 +1218,14 @@
       if (!decision.offer) return decision;
       observation?.markOffer();
       offerVisible = true;
+      const ctx = contextualOffer();
+      offerAction = ctx.go;
       const why = decision.indicators.map(i => INDICATOR_TEXT[i]).join(', ');
-      get('offer-why').textContent = `Señales de los últimos 30 segundos: ${why}. Estimación del modelo experimental: ${Math.round(decision.need * 100)}% (umbral ${Math.round(decision.threshold * 100)}%). El modelo fue entrenado con datos sintéticos; no es un diagnóstico.`;
-      get('offer-text').innerHTML = intent
-        ? `<strong>¿Te ayudo a seguir?</strong> Notamos algunas señales de que ${Intent.INTENTS[intent].label} puede estar costando. Puede ser normal; vos decidís.`
-        : '<strong>¿Querés una ayuda?</strong> Notamos algunas señales de que esta parte puede estar costando. Puede ser normal; vos decidís.';
-      get('offer-yes').textContent = intent ? 'Sí, mostrame el siguiente paso' : 'Sí, ayudame';
+      get('offer-why').textContent = `Reglas: se detectaron señales en los últimos 30 s (${why}; una pausa de lectura sola nunca activa este aviso) y se respetó la espera mínima entre sugerencias. Modelo local (datos sintéticos, no es validación con personas): estimación ${Math.round(decision.need * 100)}% frente a umbral ${Math.round(decision.threshold * 100)}%.`;
+      const strong = document.createElement('strong');
+      strong.textContent = ctx.title;
+      get('offer-text').replaceChildren(strong, document.createTextNode(' Vos decidís si activarla.'));
+      get('offer-yes').textContent = ctx.yes;
       get('offer').hidden = false;
       get('offer').scrollIntoView?.({block: 'nearest'});
       update({type: 'offer_shown'});
@@ -976,7 +1233,7 @@
       onChange?.(true);
       return decision;
     }
-    get('offer-yes').addEventListener('click', () => { hideOffer(); update({type: 'offer_accepted'}); expanded = false; if (intent) intentStep(); else { showChoices(true); askIntent(); } }, {signal});
+    get('offer-yes').addEventListener('click', () => { const go = offerAction; hideOffer(); update({type: 'offer_accepted'}); expanded = false; if (go) go(); else if (intent) intentStep(); else { showChoices(true); askIntent(); } }, {signal});
     get('offer-no').addEventListener('click', () => { hideOffer(); update({type: 'offer_rejected'}); status('Entendido. No volveremos a sugerir por un rato. «Necesito ayuda» sigue disponible.'); }, {signal});
     get('offer-never').addEventListener('click', () => { hideOffer(); update({type: 'offer_rejected'}); observation?.suppressOffers(); status('No se ofrecerá más ayuda automática en esta pestaña. Podés pedirla con «Necesito ayuda».'); }, {signal});
     get('need-help').addEventListener('click', () => { if (intent) { expanded = false; intentStep(); } else { showChoices(false); askIntent(); } }, {signal});
