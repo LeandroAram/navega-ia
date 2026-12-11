@@ -762,7 +762,7 @@
     document.addEventListener('invalid', pageChange, {capture: true, signal});
     window.addEventListener('hashchange', schedule, {signal});
     let invalidCount = 0, disabledCount = 0, fieldCount = 0, alertCount = 0, lastHref = location.href;
-    const DISABLED = 'button:disabled,input[type="submit"]:disabled,[aria-disabled="true"]';
+    const DISABLED = 'button:disabled,input:disabled,select:disabled,textarea:disabled,[aria-disabled="true"]';
     const watch = new MutationObserver(() => {
       const now = document.querySelectorAll('[aria-invalid="true"]').length;
       const off = document.querySelectorAll(DISABLED).length;
@@ -805,6 +805,30 @@
     }
     const COVERAGE_CUE = /(obra social|cobertura|prepaga|seguro m[eé]dico)/i;
     const NO_COVERAGE_CUE = /(sin obra social|particular|sin cobertura)/i;
+    function isTextField(el) {
+      if (!el) return false;
+      if (el.matches('textarea')) return true;
+      if (!el.matches('input')) return false;
+      const t = (el.getAttribute('type') || 'text').toLowerCase();
+      return !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'image', 'hidden', 'range', 'color'].includes(t);
+    }
+    function findCoverageAlternative(pending, form) {
+      const ownName = pending.name || '';
+      if (!isTextField(pending.el) && NO_COVERAGE_CUE.test(ownName) && visible(pending.el) && !pending.el.matches(':disabled,[aria-disabled="true"]')) {
+        return clip(ownName, 60);
+      }
+      if (pending.el?.matches?.('select')) {
+        const opt = [...pending.el.options].find(o => !o.disabled && NO_COVERAGE_CUE.test(o.textContent || ''));
+        if (opt) return clip((opt.textContent || '').trim(), 60);
+      }
+      const scope = form?.form || document;
+      for (const el of scope.querySelectorAll('input[type="checkbox"],input[type="radio"],button,a[href],[role="checkbox"],[role="radio"],[role="button"]')) {
+        if (el === pending.el || own(el) || !visible(el) || el.matches(':disabled,[aria-disabled="true"]')) continue;
+        const label = labelOf(el) || nameOf(el);
+        if (label && NO_COVERAGE_CUE.test(label)) return clip(label, 60);
+      }
+      return '';
+    }
     function plainFieldInstruction(pending, form) {
       const group = groupOf(pending.el);
       const name = pending.name || 'sin etiqueta';
@@ -817,12 +841,35 @@
       }
       const isCoverage = COVERAGE_CUE.test(name + ' ' + (pending.section || ''));
       if (isCoverage) {
-        const noCov = pending.section && NO_COVERAGE_CUE.test(name) ? name : '';
+        const alt = findCoverageAlternative(pending, form);
+        const textEntry = isTextField(pending.el);
+        const label = clip(pending.section || name, 50);
+        if (textEntry) {
+          return alt
+            ? {
+                text: `Completá «${label}». Si pagás de forma particular, podés usar «${alt}».`,
+                tip: `Completá «${clip(label, 45)}»`
+              }
+            : {
+                text: `Completá «${name}» para continuar.`,
+                tip: `Completá «${clip(name, 45)}»`
+              };
+        }
+        if (alt) {
+          const selfAlt = pending.section && NO_COVERAGE_CUE.test(name);
+          return selfAlt
+            ? {
+                text: `Elegí tu obra social. Si pagás la consulta de forma particular, usá «${alt}».`,
+                tip: 'Elegí tu obra social o marcá esta opción'
+              }
+            : {
+                text: `Elegí una opción en «${label}». Si pagás de forma particular, podés usar «${alt}».`,
+                tip: `Elegí «${clip(label, 45)}»`
+              };
+        }
         return {
-          text: noCov
-            ? `Elegí tu obra social. Si pagás la consulta de forma particular, usá «${noCov}».`
-            : `Elegí tu obra social o cobertura médica. Si pagás de forma particular, buscá la opción sin obra social.`,
-          tip: noCov ? 'Elegí tu obra social o marcá esta opción' : 'Elegí tu obra social'
+          text: `Elegí una opción en «${name}» para continuar.`,
+          tip: `Elegí «${clip(name, 45)}»`
         };
       }
       if (group) {
@@ -973,11 +1020,11 @@
           const formatError = !pending.invalid && pending.el.willValidate && !pending.el.validity.valid && !pending.el.validity.valueMissing;
           const errMsg = errorText(pending.el);
           const progSig = (progress || []).map(p => `${p.label}:${p.state}`).join(',');
-          const sig = `field|${name}|${pending.invalid ? 1 : 0}|${formatError ? 1 : 0}|${errMsg}|${progSig}`;
+          const instr = plainFieldInstruction(pending, form);
+          const sig = `field|${name}|${pending.invalid ? 1 : 0}|${formatError ? 1 : 0}|${errMsg}|${progSig}|${instr.text}`;
           if (auto && highlighted === target && lastStepSig === sig) { placeTip(); return; }
           lastStepSig = sig;
           highlight(target, focus && !group, auto);
-          const instr = plainFieldInstruction(pending, form);
           nextTip = instr.tip;
           showIntentStep(instr.text, '', [], false, {progress});
         } else if (siteState() === 'loading') {
@@ -1177,7 +1224,8 @@
         if (pending) {
           const rawName = pending.section || pending.name || 'este paso';
           if (COVERAGE_CUE.test(rawName)) {
-            return {title: '¿Necesitás ayuda para elegir la cobertura?', yes: 'Sí, guiarme en este paso', go: goForm};
+            const verb = isTextField(pending.el) ? 'completar' : 'elegir';
+            return {title: `¿Necesitás ayuda para ${verb} «${clip(rawName, 45)}»?`, yes: 'Sí, guiarme en este paso', go: goForm};
           }
           return {title: `¿Necesitás ayuda con «${clip(rawName, 45)}»?`, yes: 'Sí, mostrar este paso', go: goForm};
         }

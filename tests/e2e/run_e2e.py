@@ -684,6 +684,102 @@ def turnos_flow(ctx, worker, url, r):
     page.close()
 
 
+def coverage_alternatives_flow(ctx, worker, url, r):
+    """Verify plainFieldInstruction() only mentions coverage alternatives when a real visible enabled control exists,
+    and treats text inputs as «Completá» (never «Elegí»)."""
+    page = ctx.new_page()
+    page.goto(url + 'tests/e2e/turnos/solicitar.html')
+    page.set_content("""<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Solo obra social</title></head><body>
+      <h1>Solicitar turno</h1>
+      <form id="f">
+        <p><label for="os">Obra social</label> <input id="os" name="os" type="text" required></p>
+        <p id="alt-wrap" hidden><label><input id="alt" type="checkbox"> Pido turno sin obra social</label></p>
+        <button type="submit">Confirmar turno</button>
+      </form>
+    </body></html>""")
+    activate(worker, page)
+    p = panel(page)
+    p.locator('#intent-turno').click()
+    ok1, step1 = wait_text(p.locator('#intent-step'), 'Obra social', timeout=5)
+    r.check('cobertura (sin alternativa): campo de texto indica «Completá» y no inventa opción sin obra social',
+            ok1 and 'Completá «Obra social»' in step1 and 'Elegí' not in step1
+            and 'sin obra social' not in step1.lower() and 'particular' not in step1.lower(), step1)
+    # Visible but disabled alternative must still NOT be mentioned.
+    page.evaluate("() => { document.getElementById('alt-wrap').hidden = false; document.getElementById('alt').disabled = true; }")
+    time.sleep(0.8)
+    step_dis = p.locator('#intent-step').inner_text()
+    r.check('cobertura (alternativa desactivada): no menciona un control desactivado',
+            'Completá «Obra social»' in step_dis and 'sin obra social' not in step_dis.lower(), step_dis)
+    # Real, visible and enabled alternative IS mentioned, while still using «Completá» for the text field.
+    page.evaluate("() => { document.getElementById('alt').disabled = false; }")
+    ok2, step2 = wait_text(p.locator('#intent-step'), 'Pido turno sin obra social', timeout=5)
+    r.check('cobertura (con alternativa real visible): indica «Completá» y menciona el control real disponible',
+            ok2 and 'Completá «Obra social»' in step2 and 'Elegí' not in step2
+            and 'Pido turno sin obra social' in step2, step2)
+    page.close()
+
+
+def proactive_difficulty_flow(ctx, worker, url, r):
+    """Controlled reproducible sequence: reading pause alone does NOT trigger offer -> concrete difficulty
+    (validation errors + retries) triggers contextual offer -> accepting opens direct guidance -> resolving
+    advances automatically without auto-submitting."""
+    page = ctx.new_page()
+    page.goto(url + 'tests/e2e/turnos/solicitar.html')
+    page.evaluate("document.getElementById('turno').addEventListener('submit', e => { e.preventDefault(); window.__submits = (window.__submits || 0) + 1; }); window.__submits = 0;")
+    activate(worker, page)
+    p = panel(page)
+    start_measuring(p, page)
+    # 1. Reading pause alone (> 15s window) must NOT trigger an automatic offer.
+    time.sleep(16.5)
+    r.check('proactiva (controlada · pausa sola): una pausa de lectura sola no dispara la oferta automática',
+            not p.locator('#offer').is_visible(), p.locator('#offer-text').inner_text() if p.locator('#offer').is_visible() else 'oculta')
+    # 2. Concrete difficulty: user fills initial fields, hits DNI validation error and retries without clicking «Sacar un turno».
+    page.locator('#especialidad').select_option('Pediatría')
+    page.locator('input[value="lunes"]').check()
+    page.locator('input[value="video"]').check()
+    page.locator('#nombre').fill('Persona de Prueba')
+    for bad_val in ('12.345.678', '12.345', '12 345 678'):
+        page.locator('#dni').fill(bad_val)
+        page.keyboard.press('Tab')
+        page.locator('#confirmar').click()
+        time.sleep(0.25)
+        page.locator('#confirmar').click()
+        time.sleep(0.25)
+        page.locator('#dni').click()
+        time.sleep(0.25)
+    try:
+        p.locator('#offer').wait_for(state='visible', timeout=18000)
+        title = p.locator('#offer-text').inner_text()
+        ok_offer = 'DNI' in title
+    except Exception:
+        title = 'oculta'
+        ok_offer = False
+    r.check('proactiva (controlada · dificultad concreta): oferta automática contextual refiere al obstáculo real («DNI»)',
+            ok_offer and p.locator('#offer').is_visible() and 'corregir' in title.lower(), title)
+    r.shot(page, 'proactiva-1-oferta-dni')
+    # 3. Accepting the offer opens direct contextual guidance on DNI without extra setup clicks.
+    p.locator('#offer-yes').click()
+    ok_guide, step_dni = wait_text(p.locator('#intent-step'), 'Corregí «DNI»', timeout=6)
+    r.check('proactiva (controlada · aceptación): aceptar lleva directo a corregir «DNI» con el mensaje real del sitio',
+            ok_guide and '7 u 8 números' in step_dni and page.evaluate("document.querySelector('[data-navega-focus]')?.id") == 'dni', step_dni)
+    r.shot(page, 'proactiva-2-guia-dni')
+    # 4. Resolving the obstacle advances automatically to the next step and stops before final submit.
+    page.locator('#dni').fill('00000000')
+    page.keyboard.press('Tab')
+    ok_next, step_next = wait_text(p.locator('#intent-step'), '«Teléfono»', timeout=6)
+    r.check('proactiva (controlada · resolución): al corregir DNI, la guía continúa sola al siguiente campo («Teléfono»)',
+            ok_next and page.evaluate("document.querySelector('[data-navega-focus]')?.id") == 'telefono', step_next)
+    page.locator('#telefono').fill('01100000000')
+    page.keyboard.press('Tab')
+    page.locator('#obra').fill('ninguna')
+    page.keyboard.press('Tab')
+    ok_end, step_end = wait_text(p.locator('#intent-step'), '«Confirmar turno»', timeout=6)
+    r.check('proactiva (controlada · continuación): llega a revisión previa sin enviar automáticamente',
+            ok_end and page.evaluate('window.__submits') == 0 and page.evaluate(HIGHLIGHTED) == ['Confirmar turno'], step_end)
+    r.shot(page, 'proactiva-3-continuacion')
+    page.close()
+
+
 def list_states_flow(ctx, worker, url, r):
     """Simulated list that the site loads later: loading, error, empty, too slow, and available (the person chooses)."""
     base = url + 'tests/e2e/turnos/lista.html'
@@ -1205,6 +1301,8 @@ def main():
                 form_choice_flow(ctx, worker, url, r)
                 lab_flow(ctx, url, r)
             turnos_flow(ctx, worker, url, r)
+            coverage_alternatives_flow(ctx, worker, url, r)
+            proactive_difficulty_flow(ctx, worker, url, r)
             narrow_zoom_and_errors_flow(ctx, worker, url, r)
             list_states_flow(ctx, worker, url, r)
         if args.doctoralia:
