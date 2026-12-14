@@ -1,12 +1,40 @@
-# NAVEGA-IA
+# NAVEGA-IA · Trabajo Final Integrador 2026
 
-**Asistente inteligente de accesibilidad adaptativa que acompaña a las personas mientras usan páginas web reales compatibles.** No es una página de turnos ni un simulador: la finalidad es facilitar la autonomía digital, no reemplazar a la persona. NAVEGA-IA nunca completa formularios, nunca pulsa ni envía nada por la persona, no ingresa credenciales y no confirma trámites.
+**Pedro Mauricio Leandro Aramayo** · IES Nº 7 «Populorum Progressio – In. Te. La.» · Jujuy
 
-Versión actual: **0.6.0 (prueba de desarrollo)**. Lo que sigue describe solo lo implementado y probado técnicamente; lo que no fue validado con personas se indica como tal.
+[Informe técnico en PDF](Informe_NAVEGA-IA_TEFI.pdf) · [104 comprobaciones en Edge](docs/evidencia-tefi/edge.json) · [Métricas del modelo](ml/artifacts/report.json)
+
+**Entrega del 14 de diciembre · Extensión 0.6.2 · Código 8b37626.** Esta rama contiene la corrección de cobertura posterior al paquete 15f09d9. Las notas de versiones anteriores en docs/ son antecedentes históricos.
+
+NAVEGA-IA ofrece ayuda cuando detecta una posible dificultad en una página compatible. En el ejemplo, una persona intenta continuar con un DNI mal formateado. El asistente explica el requisito y avanza al siguiente campo al corregirlo. La persona decide si envía el formulario.
+
+## Demostración local en Edge
+
+1. Descargar esta rama con **Code → Download ZIP** y extraerla. Desactivar copias anteriores. En `edge://extensions`, habilitar el modo de desarrollador, pulsar **Cargar descomprimida** y elegir `extension/`.
+2. Desde la carpeta raíz del proyecto ejecutar `python -m http.server 8000 --bind 127.0.0.1` y abrir [el formulario ficticio](http://127.0.0.1:8000/tests/e2e/turnos/solicitar.html). La extensión usa el modelo incluido y no requiere iniciar la API.
+3. Abrir la extensión. Para la guía directa elegir **Sacar un turno**. Para probar la oferta automática, iniciar en una pestaña nueva, desplegar **Medir una sesión de prueba**, aceptar e iniciar la medición sin pedir guía. Volver al formulario.
+4. Esperar 16 segundos, elegir especialidad, día y modalidad, y escribir un nombre ficticio. Probar el DNI con puntos o espacios, salir del campo y reintentar continuar varias veces en esta simulación. La oferta depende de las señales registradas. El ensayo automatizado reproduce los tiempos precisos.
+5. Aceptar la ayuda, corregir con `00000000`, salir del campo y completar teléfono ficticio y obra social. Detenerse en la revisión. Para apagar el servidor usar Ctrl+C.
+
+[Oferta ante el error](docs/evidencia-tefi/proactiva-1-oferta-dni.png) · [Guía tras aceptar](docs/evidencia-tefi/proactiva-2-guia-dni.png) · [Revisión final](docs/evidencia-tefi/proactiva-3-continuacion.png)
+
+## Evidencia y límites
+
+Se ejecutaron 104 comprobaciones locales en Edge con perfil aislado, incluidos los casos de cobertura ausente, desactivada y disponible. El arnés de automatización usa una copia temporal con permisos ampliados para simular la activación. El manifiesto distribuido conserva permisos opcionales por sitio. La grabación previa en Doctoralia llegó al ingreso a la cuenta. No se verificó el tramo posterior, no se hizo una reserva y no hubo evaluación con personas. Los 60 perfiles son sintéticos.
+
+Para reproducir la verificación desde PowerShell con Python, Node.js y Edge instalados, ejecutar en la raíz del proyecto
+
+```powershell
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r ml/requirements.txt
+node --test tests/*.cjs
+.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py"
+.venv/Scripts/python.exe tests/e2e/run_e2e.py --headless --chrome "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+```
 
 ## Qué hace hoy (extensión Chrome/Chromium, Manifest V3)
 
-Se activa con un clic en el ícono, sobre la pestaña actual (`activeTab`): no se ejecuta en ningún sitio que la persona no haya abierto ella misma con la extensión.
+La primera activación es manual. El permiso opcional por sitio permite reanudar automáticamente la guía en ese origen.
 
 | Ayuda | Cómo funciona | Reversible |
 |---|---|---|
@@ -15,13 +43,13 @@ Se activa con un clic en el ícono, sobre la pestaña actual (`activeTab`): no s
 | **Guía del formulario** | Recorre los campos uno a uno indicando qué pide cada uno y si es obligatorio. Avisa cuando un campo es sensible (contraseña, tarjeta) y que debe completarlo la persona. **No escribe ni envía.** | Sí |
 | **Leer en voz alta** | `speechSynthesis` del navegador, si está disponible. | Sí |
 | **Adaptaciones** | Texto grande, alto contraste, controles grandes, más espaciado y menos movimiento. | Sí, con "Restaurar" |
-| **Objetivo («Quiero sacar un turno»)** | La persona indica qué quiere hacer (botón o con sus palabras). NAVEGA-IA busca en la página actual el control pertinente, lo resalta y explica el siguiente paso y a dónde lleva (otra sección, otro sitio, WhatsApp, teléfono, envío). En un formulario de turno señala el siguiente campo obligatorio vacío y se detiene antes del envío. Si no encuentra un paso claro, lo dice y deja elegir. El objetivo se conserva entre páginas del mismo sitio; al salir a otro sitio termina. **No pulsa, no completa datos y no confirma.** | Sí, «Cambiar objetivo» o «Cerrar» |
+| **Objetivo («Quiero sacar un turno»)** | La persona indica qué quiere hacer (botón o con sus palabras). NAVEGA-IA busca en la página actual el control pertinente, lo resalta y explica el siguiente paso y a dónde lleva (otra sección, otro sitio, WhatsApp, teléfono, envío). En un formulario de turno señala el siguiente campo obligatorio vacío y se detiene antes del envío. Si no encuentra un paso claro, lo dice y deja elegir. Al cambiar de origen, el objetivo reciente se puede retomar durante 30 minutos desde su actualización. **No pulsa, no completa datos y no confirma.** | Sí, «Cambiar objetivo» o «Cerrar» |
 | **Oferta automática** | Si el modelo local estima dificultad sostenida con al menos dos señales de acción distintas (una pausa sola nunca cuenta), el panel ofrece ayuda con *Sí*, *Ahora no* y *No ofrecer en esta pestaña*. Con un objetivo indicado, aceptar muestra directamente el siguiente paso. | — |
 | **Pedido manual** | El botón "Necesito ayuda" está siempre disponible, haya o no oferta. | — |
 | **Selección de elementos** | Modo de selección con teclado o puntero para destacar un control (heredado de 0.1). | Sí |
 
 ### Medición voluntaria (solo con consentimiento explícito)
-Señales numéricas y estructurales, nunca contenido: clics, **clics repetidos** sobre el mismo control, **clics sin efecto visible**, ediciones (sin el texto), grupos de scroll e **inversiones de dirección**, **retrocesos** (`popstate`), **cambios y vueltas de sección** (incluye rutas SPA y fragmentos, identificadas con hash salado sin guardar la ruta), **errores de validación** (`invalid`/`aria-invalid`), cambios de foco y pausas largas. La medición **se pausa sola** en campos de contraseña, códigos de un solo uso, tarjetas y similares, y cuando la pestaña no está visible. Continúa entre páginas del mismo origen y se borra al cambiar de sitio, cerrar la pestaña o pulsar "Borrar".
+Señales numéricas y estructurales, nunca contenido: clics, **clics repetidos** sobre el mismo control, **clics sin efecto visible**, ediciones (sin el texto), grupos de scroll e **inversiones de dirección**, **retrocesos** (`popstate`), **cambios y vueltas de sección** (incluye rutas SPA y fragmentos, identificadas con hash salado sin guardar la ruta), **errores de validación** (`invalid`/`aria-invalid`), cambios de foco y pausas largas. La medición **se pausa sola** en campos de contraseña, códigos de un solo uso, tarjetas y similares, y cuando la pestaña no está visible. Con permiso, continúa entre páginas del mismo origen y se borra al cambiar de sitio, cerrar la pestaña o pulsar "Borrar".
 
 ### Modelo de ML local
 `extension/model.js` es un modelo exportado desde `ml/` (regresión logística seleccionada frente a clase mayoritaria y árboles de decisión). La inferencia corre **dentro del navegador**, sin servidor. La política exige al menos 15 s de ventana, al menos dos indicadores distintos y 90 s entre ofertas. **El modelo fue entrenado solo con datos sintéticos** (`synthetic_only: true`): sirve para probar la integración, no demuestra eficacia con personas. Ver [docs/ML.md](docs/ML.md).

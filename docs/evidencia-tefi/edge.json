@@ -1,0 +1,418 @@
+[
+  {
+    "prueba": "activation: panel injected on a normal page",
+    "aprobada": true
+  },
+  {
+    "prueba": "no measurement before consent",
+    "aprobada": true
+  },
+  {
+    "prueba": "start disabled without consent",
+    "aprobada": true
+  },
+  {
+    "prueba": "consent then start measures",
+    "aprobada": true
+  },
+  {
+    "prueba": "automatic pause on password field",
+    "aprobada": true
+  },
+  {
+    "prueba": "measurement resumes after leaving the sensitive field",
+    "aprobada": true
+  },
+  {
+    "prueba": "new non-content signals counted (retries · no response · revisits · back · validation · reversals)",
+    "aprobada": true
+  },
+  {
+    "prueba": "local model offers help after sustained, multi-signal difficulty",
+    "aprobada": true
+  },
+  {
+    "prueba": "offer can be rejected",
+    "aprobada": true
+  },
+  {
+    "prueba": "cooldown: no new offer right after rejection",
+    "aprobada": true
+  },
+  {
+    "prueba": "manual help always available",
+    "aprobada": true
+  },
+  {
+    "prueba": "summary lists headings, controls and the form",
+    "aprobada": true
+  },
+  {
+    "prueba": "search highlights a page element",
+    "aprobada": true
+  },
+  {
+    "prueba": "form guide follows the form the person was using, not the first one (site search)",
+    "aprobada": true
+  },
+  {
+    "prueba": "form guide walks fields and warns on sensitive ones",
+    "aprobada": true
+  },
+  {
+    "prueba": "assistant never fills, clicks submit or submits",
+    "aprobada": true
+  },
+  {
+    "prueba": "reversible adaptations apply and restore",
+    "aprobada": true
+  },
+  {
+    "prueba": "profile stored only after consent, without page content",
+    "aprobada": true
+  },
+  {
+    "prueba": "measurement snapshot holds no values, text, URLs or section names",
+    "aprobada": true
+  },
+  {
+    "prueba": "exported summary passes the Python validator",
+    "aprobada": true
+  },
+  {
+    "prueba": "same-origin navigation keeps the panel and measurement",
+    "aprobada": true
+  },
+  {
+    "prueba": "full same-origin navigation counts a section change once measurement resumes",
+    "aprobada": true
+  },
+  {
+    "prueba": "saved profile reloads on the new page",
+    "aprobada": true
+  },
+  {
+    "prueba": "profile erase removes it from the browser",
+    "aprobada": true
+  },
+  {
+    "prueba": "measurement erase removes stored data",
+    "aprobada": true
+  },
+  {
+    "prueba": "close removes the panel",
+    "aprobada": true
+  },
+  {
+    "prueba": "several forms and none in use: the guide asks which one",
+    "aprobada": true
+  },
+  {
+    "prueba": "the chosen form is guided",
+    "aprobada": true
+  },
+  {
+    "prueba": "reopening the guide keeps the chosen form and step",
+    "aprobada": true
+  },
+  {
+    "prueba": "the person can switch to another form",
+    "aprobada": true
+  },
+  {
+    "prueba": "after using another form on the page, the guide follows it",
+    "aprobada": true
+  },
+  {
+    "prueba": "a form without its own box (display: contents) is still guided",
+    "aprobada": true
+  },
+  {
+    "prueba": "form guide never submits",
+    "aprobada": true
+  },
+  {
+    "prueba": "Lab exports labeled windows in the navega-windows format accepted by the ML pipeline",
+    "aprobada": true
+  },
+  {
+    "prueba": "Lab: time spent answering is excluded from the labeled window",
+    "aprobada": true
+  },
+  {
+    "prueba": "Lab: the next window starts after the previous answer (no overlap)",
+    "aprobada": true
+  },
+  {
+    "prueba": "Lab export holds counters and self-reports only (no chosen service, day or time)",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: «Necesito ayuda» and the objective question are visible on activation",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: measurement started with consent",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: calm reading (scrolling, re-reading, a 14 s pause) gets no automatic offer",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: with no pertinent control on the page, it says so and lets the person choose (nothing invented)",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): a fallback option that opens a tool shows it (the reduced panel does not hide it)",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: the objective is kept when moving to another section of the same site",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: on arrival the pertinent link is highlighted, not «Turnos de otros organismos» or WhatsApp",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: a disabled «Sacar turno» button is not recommended",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: the explanation says where the link leads (same site)",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: combined difficulty signals produce an automatic offer about the objective",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: the offer can be rejected",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: no new offer right after rejecting",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: «Necesito ayuda» still gives the next step after rejecting the offer",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: the person can pause measurement (no automatic offers while paused)",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: closing removes the panel, the highlight and the stored objective",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: the objective can be typed in the person's words",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: only the objective code is kept, never the typed words",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos (accept): automatic offer appears",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): accepting help returns to the reduced panel even if «Más opciones» was open",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos (accept): accepting highlights a pertinent control and explains a concrete next step",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: next section, next step: «Pedir turno online» (not «Consultar» or «Cancelar»)",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: the WhatsApp route is offered as another option",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: choosing WhatsApp explains that the assistance cannot follow there",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: on the request form, the appointment form is guided (not the site search)",
+    "aprobada": true
+  },
+  {
+    "prueba": "utilidad (simulación): distingue elecciones pendientes y respondidas en el formulario",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): while guiding, the panel shows one instruction, pause/exit and «Más opciones»; the other tools are folded away",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): going back, the guide follows the page it is on («Pedir turno online» again)",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: «Más opciones» abre la guía campo por campo cuando se necesita",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): a choice group does not advance until the person chooses",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): the instruction does not cover the site's error message",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): a site validation error comes first: it explains the site message and marks the field (text alone is not correct)",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): a value the browser rejects (type/format) does not count as answered",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): «Pausar» stops following (no tip, no changes); «Reanudar» picks up from the page state",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): each step follows the page state with no «Siguiente paso» (a read-only prefilled field is skipped)",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): the short instruction is next to the highlighted element, never over it, another field or the panel, and lets clicks through",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: fields and groups marked only with aria-required are recommended as next step, not skipped",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: NAVEGA-IA never filled a field (each was empty when highlighted)",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: no disabled control is highlighted",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: a choice group is highlighted as a whole and the panel says any available option is fine",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: at the end it stops before the final submission and leaves the decision to the person",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): from acceptance to the final step, the only panel clicks were pause and resume (2), not one per field",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: nothing was submitted",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: a disabled submit button is not recommended; the panel says it is not available yet",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): when the site enables the submit button again, the guide updates by itself",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): al vaciar un campo con solo aria-required=\"true\", vuelve a señalarlo y no recomienda «Confirmar turno»",
+    "aprobada": true
+  },
+  {
+    "prueba": "guía (simulación): when the page changes (a field is emptied, another disappears), the guide updates to the real state",
+    "aprobada": true
+  },
+  {
+    "prueba": "turnos: a radio group with aria-required is announced as required",
+    "aprobada": true
+  },
+  {
+    "prueba": "cobertura (sin alternativa): campo de texto indica «Completá» y no inventa opción sin obra social",
+    "aprobada": true
+  },
+  {
+    "prueba": "cobertura (alternativa desactivada): no menciona un control desactivado",
+    "aprobada": true
+  },
+  {
+    "prueba": "cobertura (con alternativa real visible): indica «Completá» y menciona el control real disponible",
+    "aprobada": true
+  },
+  {
+    "prueba": "proactiva (controlada · pausa sola): una pausa de lectura sola no dispara la oferta automática",
+    "aprobada": true
+  },
+  {
+    "prueba": "proactiva (controlada · dificultad concreta): oferta automática contextual refiere al obstáculo real («DNI»)",
+    "aprobada": true
+  },
+  {
+    "prueba": "proactiva (controlada · aceptación): aceptar lleva directo a corregir «DNI» con el mensaje real del sitio",
+    "aprobada": true
+  },
+  {
+    "prueba": "proactiva (controlada · resolución): al corregir DNI, la guía continúa sola al siguiente campo («Teléfono»)",
+    "aprobada": true
+  },
+  {
+    "prueba": "proactiva (controlada · continuación): llega a revisión previa sin enviar automáticamente",
+    "aprobada": true
+  },
+  {
+    "prueba": "ventana angosta + zoom 140%: el campo siguiente (#dni) no queda tapado por el panel tras auto-scroll",
+    "aprobada": true
+  },
+  {
+    "prueba": "ventana angosta + zoom 140%: la ayuda nunca tapa el campo activo ni su mensaje de error",
+    "aprobada": true
+  },
+  {
+    "prueba": "cambio de elección previa: vaciar Especialidad hace que la guía vuelva automáticamente a Especialidad",
+    "aprobada": true
+  },
+  {
+    "prueba": "lista (error): while loading it waits and says so, then reports the state; nothing highlighted",
+    "aprobada": true
+  },
+  {
+    "prueba": "lista (vacia): while loading it waits and says so, then reports the state; nothing highlighted",
+    "aprobada": true
+  },
+  {
+    "prueba": "lista (lenta): while the site is loading, measurement is suspended (the wait is not difficulty)",
+    "aprobada": true
+  },
+  {
+    "prueba": "lista (lenta): the wait is bounded; after 15 s it says the site is still loading and offers options",
+    "aprobada": true
+  },
+  {
+    "prueba": "lista: once loaded, several «Sacar turno» ask the person to choose; nothing is chosen for them",
+    "aprobada": true
+  },
+  {
+    "prueba": "lista: the panel filter narrows the options by row text; the site filter is offered too",
+    "aprobada": true
+  },
+  {
+    "prueba": "lista: the filter searches the whole row, beyond the shortened label",
+    "aprobada": true
+  },
+  {
+    "prueba": "lista: a completed progress indicator on the page is not taken as loading (measurement runs)",
+    "aprobada": true
+  },
+  {
+    "prueba": "lista: the chosen row's control is highlighted, with its context",
+    "aprobada": true
+  }
+]
