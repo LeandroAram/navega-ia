@@ -2,7 +2,7 @@
 
 **Pedro Mauricio Leandro Aramayo** · IES Nº 7 «Populorum Progressio – In. Te. La.» · Jujuy
 
-[Informe técnico en PDF](Informe_NAVEGA-IA_TEFI.pdf) · [104 comprobaciones en Edge](docs/evidencia-tefi/edge.json) · [Métricas del modelo](ml/artifacts/report.json)
+[Descargar informe con video adjunto](https://raw.githubusercontent.com/LeandroAram/navega-ia/entrega-tefi-2026/Informe_NAVEGA-IA_TEFI.pdf) · [Video de Doctoralia Argentina (MP4, 1 min 18 s)](https://raw.githubusercontent.com/LeandroAram/navega-ia/entrega-tefi-2026/Doctoralia_Argentina.mp4) · [104 comprobaciones en Edge](docs/evidencia-tefi/edge.json) · [Métricas del modelo](ml/artifacts/report.json)
 
 **Entrega del 14 de diciembre · Extensión 0.6.2 · Código 8b37626.** Esta rama contiene la corrección de cobertura posterior al paquete 15f09d9. Las notas de versiones anteriores en docs/ son antecedentes históricos.
 
@@ -12,7 +12,7 @@ El informe ampliado de 31 páginas incluye el diccionario de variables, la compa
 
 ## Demostración local en Edge
 
-Si recibiste el archivo **NAVEGA-IA-TEFI-2026.zip**, extraelo y abrí la carpeta **NAVEGA-IA-TEFI**. Podés omitir la descarga de GitHub. La entrega comprimida incluye **Doctoralia_Argentina.mp4** junto a este archivo. La grabación muestra el recorrido hasta la autenticación, sin reserva. El video se adjunta solo en el paquete académico.
+Si recibiste el archivo **NAVEGA-IA-TEFI-2026.zip**, extraelo y abrí la carpeta **NAVEGA-IA-TEFI**. Podés omitir la descarga de GitHub. La entrega comprimida incluye **Doctoralia_Argentina.mp4** junto a este archivo. La grabación muestra el recorrido hasta la autenticación, sin reserva. También se incluye como adjunto del PDF. Para descargarlo desde el informe, usá el botón verde de las páginas 3, 22 o 31.
 
 1. Descargar esta rama con **Code → Download ZIP** y extraerla. Desactivar copias anteriores. En `edge://extensions`, habilitar el modo de desarrollador, pulsar **Cargar descomprimida** y elegir `extension/`.
 2. Desde la carpeta raíz del proyecto ejecutar `python -m http.server 8000 --bind 127.0.0.1` y abrir [el formulario ficticio](http://127.0.0.1:8000/tests/e2e/turnos/solicitar.html). La extensión usa el modelo incluido y no requiere iniciar la API.
