@@ -8,6 +8,8 @@
 
 NAVEGA-IA ofrece ayuda cuando detecta una posible dificultad en una página compatible. En el ejemplo, una persona intenta continuar con un DNI mal formateado. El asistente explica el requisito y avanza al siguiente campo al corregirlo. La persona decide si envía el formulario.
 
+El informe ampliado de 31 páginas incluye el diccionario de variables, la comparación de modelos y la evaluación de las reglas de ayuda. Para reproducir las páginas 11 y 20, instalá las dependencias con `python -m pip install -r ml/requirements.txt` en un entorno virtual y ejecutá [la auditoría](ml/auditoria_tefi.py) con `python ml/auditoria_tefi.py`. Las cifras del presupuesto son estimaciones de planificación.
+
 ## Demostración local en Edge
 
 1. Descargar esta rama con **Code → Download ZIP** y extraerla. Desactivar copias anteriores. En `edge://extensions`, habilitar el modo de desarrollador, pulsar **Cargar descomprimida** y elegir `extension/`.
