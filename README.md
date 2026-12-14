@@ -12,6 +12,8 @@ El informe ampliado de 31 páginas incluye el diccionario de variables, la compa
 
 ## Demostración local en Edge
 
+Si recibiste el archivo **NAVEGA-IA-TEFI-2026.zip**, extraelo y abrí la carpeta **NAVEGA-IA-TEFI**. Podés omitir la descarga de GitHub. La entrega comprimida incluye **Doctoralia_Argentina.mp4** junto a este archivo. La grabación muestra el recorrido hasta la autenticación, sin reserva. El video se adjunta solo en el paquete académico.
+
 1. Descargar esta rama con **Code → Download ZIP** y extraerla. Desactivar copias anteriores. En `edge://extensions`, habilitar el modo de desarrollador, pulsar **Cargar descomprimida** y elegir `extension/`.
 2. Desde la carpeta raíz del proyecto ejecutar `python -m http.server 8000 --bind 127.0.0.1` y abrir [el formulario ficticio](http://127.0.0.1:8000/tests/e2e/turnos/solicitar.html). La extensión usa el modelo incluido y no requiere iniciar la API.
 3. Abrir la extensión. Para la guía directa elegir **Sacar un turno**. Para probar la oferta automática, iniciar en una pestaña nueva, desplegar **Medir una sesión de prueba**, aceptar e iniciar la medición sin pedir guía. Volver al formulario.
